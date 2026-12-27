@@ -9,6 +9,7 @@ umask(0077);   // ce que le site écrit n'est lisible que par lui
 class Refus extends Exception {}
 /** L'installation du launcher : toujours la dernière version, prise sur GitHub */
 const LAUNCHER = 'https://github.com/CaptainGrosCHEH/ACRSimpleLauncher/raw/main/ACR-Simple-Launcher-Installation.exe';
+const PROJET = 'https://github.com/CaptainGrosCHEH/ACRSimpleLauncher';
 const DONNEES = __DIR__ . '/donnees';
 const ZIP_MAX = 8 * 1024 * 1024;
 const INTERDITS = ['exe', 'dll', 'com', 'scr', 'pif', 'bat', 'cmd', 'ps1', 'psm1', 'psd1', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'hta', 'lnk', 'url', 'msi', 'msp', 'reg', 'jar', 'cpl', 'inf', 'chm', 'pak', 'ucas', 'utoc', 'php', 'phtml', 'phar', 'sh', 'py', 'pyw', 'scf', 'library-ms', 'searchconnector-ms', 'appref-ms', 'application', 'settingcontent-ms', 'msix', 'appx', 'iso', 'vhd', 'vhdx', 'img', 'html', 'htm', 'mht', 'svg', 'sys', 'ocx', 'gadget', 'diagcab'];

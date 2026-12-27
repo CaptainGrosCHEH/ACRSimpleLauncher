@@ -946,7 +946,7 @@ namespace AcrLauncher
             try { var n = Lire(Appeler("bonjour", null, null)); if (S(n["site"]) != "acr-simple-launcher") throw new Refus("Le site répond, mais ce n'est pas celui du launcher à cette adresse."); lock (_verrou) { _reglages["siteNom"] = S(n["nom"]); if (inv.Success) _reglages["siteInvitation"] = Uri.UnescapeDataString(inv.Groups[1].Value); else if (avant != u) _reglages.Remove("siteInvitation"); _code = ""; _lien++; _liste = null; _aVoir = true; Ecrire(F("reglages.json"), _reglages); } }
             catch { lock (_verrou) { if (avant == null) _reglages.Remove("site"); else _reglages["site"] = avant; } throw; }
         }
-        static void Navigateur(string u) { if (W) using (Process.Start(new ProcessStartInfo(u) { UseShellExecute = true })) { } }
+        void Navigateur(string u) { if (_test != null) File.WriteAllText(Path.Combine(_test, "navigateur"), u); if (W) using (Process.Start(new ProcessStartInfo(u) { UseShellExecute = true })) { } }
         /// Avec Steam : tout se passe dans le navigateur, chez Steam. Le launcher ne montre qu'un code, à reconnaître sur le site
         void Relier()
         {
@@ -1367,6 +1367,7 @@ namespace AcrLauncher
                 case "launcher/chercher":
                     if (!ChercherVersion(d["bouton"]?.GetValue<bool>() == true ? 0 : 60000) && d["bouton"]?.GetValue<bool>() == true) throw new Refus("GitHub ne répond pas : vérifiez votre connexion, puis réessayez.");
                     return new JsonObject { ["neuve"] = _neuve?.DeepClone() };
+                case "projet": Navigateur(S(d["quoi"]) == "generateur" ? "https://github.com/CaptainGrosCHEH/ACRSimpleSpecialGenerator" : S(d["quoi"]) == "probleme" ? $"https://github.com/{Depot}/issues" : $"https://github.com/{Depot}"); return null;
                 case "launcher/maj": MettreLauncherAJour(); return null;
                 case "quitter": _fin = true; return null;
             }

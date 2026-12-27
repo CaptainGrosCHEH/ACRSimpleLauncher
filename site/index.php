@@ -30,7 +30,7 @@ function page(string $titre, string $corps, ?array $moi = null): void
     $nav = $moi ? '<nav><a href="index.php">Rallyes</a><a href="' . lien('classements') . '">Classements</a><a href="' . LAUNCHER . '">Launcher</a><a href="' . lien('compte') . '">' . h($moi['pseudo']) . '</a></nav>' : (config('prive') ? '' : '<nav><a href="index.php">Rallyes</a><a href="' . lien('classements') . '">Classements</a><a href="' . LAUNCHER . '">Launcher</a></nav>') . '<a class="bouton" href="' . lien('steam') . '">Se connecter avec Steam</a>';
     $dit = $_SESSION['dit'] ?? ''; unset($_SESSION['dit']);
     echo '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' . h($titre) . ' · ' . h(config('nom')) . '</title><link rel="icon" href="icone.svg"><link rel="stylesheet" href="style.css"></head><body><header><a class="nom" href="index.php">' . h(config('nom')) . '</a>' . $nav . '</header>'
-        . ($dit !== '' ? '<p class="dit" role="status">' . h($dit) . '</p>' : '') . '<main>' . $corps . '</main><footer>Site non officiel, sans lien avec Assetto Corsa Rally. Cartes : © les contributeurs OpenStreetMap et IGN.</footer></body></html>';
+        . ($dit !== '' ? '<p class="dit" role="status">' . h($dit) . '</p>' : '') . '<main>' . $corps . '</main><footer>Site non officiel, sans lien avec Assetto Corsa Rally. Cartes : © les contributeurs OpenStreetMap et IGN. <a href="' . PROJET . '">Le projet sur GitHub</a></footer></body></html>';
     exit;
 }
 function champ(string $nom, string $titre, string $type = 'text', string $auto = 'off'): string { return '<label>' . h($titre) . '<input name="' . $nom . '" type="' . $type . '" required autocomplete="' . $auto . '"></label>'; }
