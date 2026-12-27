@@ -137,6 +137,7 @@ namespace AcrLauncher
     {
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateFileW(string n, uint a, uint s, IntPtr sec, uint c, uint f, IntPtr t);
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [DllImport("kernel32.dll")] public static extern uint GetOEMCP();
         [DllImport("ntdll.dll")] static extern int NtQueryInformationFile(IntPtr h, IntPtr[] io, IntPtr[] buf, uint n, int classe);
         /// Le jeu tient-il ce fichier ouvert ? (seuls ses attributs sont demandés : l'ouverture ne gêne personne)
         public static bool Tenu(string f, HashSet<int> pids)
@@ -319,21 +320,46 @@ namespace AcrLauncher
         string _etape = "", _erreur = "", _avis = ""; bool _occupe; JsonObject _session; Process _proc;
         int Commande(string[] args, Dictionary<string, string> env, string dossier, StringBuilder dit)
         {
-            var i = new ProcessStartInfo(Environment.ProcessPath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, WorkingDirectory = dossier, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
+            var i = new ProcessStartInfo(Environment.ProcessPath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, WorkingDirectory = dossier, StandardOutputEncoding = Encoding.Latin1, StandardErrorEncoding = Encoding.Latin1 };
             foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass" }.Concat(args)) i.ArgumentList.Add(a);
             foreach (var e in env) i.Environment[e.Key] = e.Value;
             Process p;
             try { p = Process.Start(i); } catch (System.ComponentModel.Win32Exception) { throw new Refus("PowerShell 7 est introuvable : installez-le (winget install Microsoft.PowerShell)."); }
             lock (_verrou) _proc = p;
-            void Ligne(object s, DataReceivedEventArgs e) { if (string.IsNullOrWhiteSpace(e.Data)) return; var l = Regex.Replace(e.Data, "\x1b\\[[0-9;?]*[A-Za-z]", ""); Note("  " + l); lock (dit) dit.AppendLine(l); }
+            void Ligne(object s, DataReceivedEventArgs e) { if (string.IsNullOrWhiteSpace(e.Data)) return; var l = Regex.Replace(Texte(e.Data), "\x1b\\[[0-9;?]*[A-Za-z]", ""); Note("  " + l); lock (dit) dit.AppendLine(l); }
             p.OutputDataReceived += Ligne; p.ErrorDataReceived += Ligne; p.BeginOutputReadLine(); p.BeginErrorReadLine(); p.StandardInput.Close();
             p.WaitForExit(); lock (_verrou) _proc = null;
             return p.ExitCode;
+        }
+        /// Une ligne d'un script, lue octet par octet : de l'UTF-8, ou les caractères de la console de Windows
+        static string Texte(string octets)
+        {
+            var b = Encoding.Latin1.GetBytes(octets); if (b.All(x => x < 128)) return octets;
+            try { return new UTF8Encoding(false, true).GetString(b); } catch (DecoderFallbackException) { }
+            try { return CodePagesEncodingProvider.Instance.GetEncoding(W ? (int)Win.GetOEMCP() : 850)?.GetString(b) ?? octets; } catch (Exception e) when (e is ArgumentException || e is NotSupportedException) { return octets; }
+        }
+        /// La description du jeu dont les outils du générateur ont besoin (.usmap) : celle de la version installée. L'appli la leur
+        /// indique ; sans elle, ils la cherchent dans C:\Dumper-7. Outil : le chercheur est-il là ? S'il l'est et ne trouve rien, elle manque
+        (string Fichier, bool Outil) Description(string jeu, string travail, string appli)
+        {
+            var pret = Path.Combine(appli, "_internal", "prebuilt"); var outil = Path.Combine(File.Exists(Path.Combine(pret, "acr-ref", "acr-ref.exe")) ? pret : Path.Combine(travail, "bin"), "bin", "acr-mappings.exe");
+            if (!File.Exists(outil)) return (null, false);
+            try
+            {
+                var i = new ProcessStartInfo(outil) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8, WorkingDirectory = travail };
+                foreach (var a in new[] { "path", "--unvalidated", "--game", jeu, "--cache-dir", Path.Combine(travail, "mappings") }) i.ArgumentList.Add(a);
+                using var p = Process.Start(i); var lu = p.StandardOutput.ReadToEndAsync(); if (!p.WaitForExit(20000)) { p.Kill(); return (null, true); }
+                var f = lu.Result.Split('\n').Select(x => x.Trim()).LastOrDefault(x => x != ""); if (p.ExitCode != 0 || f == null || !File.Exists(f)) return (null, true);
+                var v = (LireJson(Path.ChangeExtension(f, ".json")) as JsonObject)?["validated"] as JsonObject; if (v != null && v["ok"]?.ToString() != "true") return (null, true);
+                return (f, true);
+            }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception || e is IOException || e is InvalidOperationException) { Note("description du jeu : " + e.Message); return (null, true); }
         }
         Dictionary<string, string> Milieu(string jeu, string travail, string appli)
         {
             var e = new Dictionary<string, string> { ["ACR_GAME_DIR"] = jeu, ["ACRXS_WORK"] = travail, ["ACRXS_PREFIX"] = Prefixe, ["ACRXS_CONTENT_ROOT"] = "AcrMg" };
             if (File.Exists(Path.Combine(appli, "_internal", "prebuilt", "acr-ref", "acr-ref.exe"))) e["ACRXS_TOOLS_READY"] = "1";
+            var d = Description(jeu, travail, appli).Fichier; if (d != null) e["ACR_USMAP"] = d;
             return e;
         }
         /// Un lien resté dans ~mods enverrait chaque départ du jeu sur cette session. Le lien seul : ce qu'il montre reste
@@ -822,7 +848,9 @@ namespace AcrLauncher
             
             var perdues = specs.Where(f => PerduE(S(LireJson(f)?["IrDir"]))).Select(f => Installees().FirstOrDefault(x => S(x["id"]) == Path.GetFileNameWithoutExtension(f).ToLowerInvariant())).Select(x => S(x?["nom"])).ToList();
             if (perdues.Count > 0) throw new Refus($"Les fichiers de {string.Join(", ", perdues)} ne sont plus dans le générateur : décochez-les aussi, ou réinstallez-les depuis le générateur.");
-            if (Commande(new[] { "-Command", $"& {Q(Path.Combine(b, "scripts", "install-ir-stages.ps1"))} -Prefix {Q(Prefixe)} {(specs.Count > 0 ? "-Stages " + string.Join(", ", specs.Select(Q)) : "-Uninstall")}; exit $LASTEXITCODE" }, Milieu(jeu, w, appli), b, new StringBuilder()) != 0) throw new Refus("Le jeu n'a pas pu être mis à jour. Le journal, dans Réglages, en donne la raison.");
+            var milieu = Milieu(jeu, w, appli);
+            if (specs.Count > 0 && !milieu.ContainsKey("ACR_USMAP") && Description(jeu, w, appli).Outil) throw new Refus("Le jeu a changé depuis la dernière installation. Ouvrez le générateur et cliquez sur « Installer dans le jeu » sous une spéciale : il refera ce qui manque. Rien n'a été changé ici.");
+            if (Commande(new[] { "-Command", $"& {Q(Path.Combine(b, "scripts", "install-ir-stages.ps1"))} -Prefix {Q(Prefixe)} {(specs.Count > 0 ? "-Stages " + string.Join(", ", specs.Select(Q)) : "-Uninstall")}; exit $LASTEXITCODE" }, milieu, b, new StringBuilder()) != 0) throw new Refus("Le jeu n'a pas pu être mis à jour. Le journal, dans Réglages, en donne la raison.");
         }
         void Ranger(JsonArray mettre, JsonArray retirer, bool supprimer)
         {
