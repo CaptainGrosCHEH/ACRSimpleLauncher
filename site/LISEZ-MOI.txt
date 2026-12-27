@@ -28,7 +28,15 @@ en bas), les autres lui donnent une note. L'administrateur peut aussi la corrige
 Cliquez sur votre pseudo, en haut : pour vous, administrateur, les temps signalés et la liste des
 pilotes. Un pilote suspendu disparaît des classements ; il peut être réactivé.
 Sauvegarde : copiez le dossier « donnees » (et la base, si vous prenez MySQL).
-Mise à jour : remplacez tout sauf config.php et « donnees ».
+Mise à jour : remplacez tout sauf config.php et « donnees ». Chacun se reconnecte une fois.
+Vous changez d'adresse ? Mettez la nouvelle dans config.php ('adresse' => 'https://...'),
+sinon le site renvoie vers l'ancienne, qu'il a retenue à la première connexion.
+
+SÉCURITÉ
+Ne donnez jamais votre config.php rempli ni le dossier « donnees » : ils contiennent le
+code d'invitation et les données de vos copains. Ne les mettez pas sur GitHub.
+Pour changer le code d'invitation, modifiez-le dans config.php : ceux qui sont déjà
+inscrits gardent leur accès.
 
 BON À SAVOIR
 Le site refuse les temps impossibles, mais un tricheur doué passera : gardez-le

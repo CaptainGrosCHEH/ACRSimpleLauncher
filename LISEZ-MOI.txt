@@ -1,4 +1,4 @@
-﻿ACR SIMPLE LAUNCHER 0.10
+﻿ACR SIMPLE LAUNCHER 0.11
 Un launcher non officiel pour Assetto Corsa Rally : lancer une spéciale avec sa
 voiture, garder ses chronos, importer et exporter des mods, partager le tout avec
 ses copains sur votre propre site.

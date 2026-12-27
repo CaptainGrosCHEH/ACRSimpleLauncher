@@ -4,11 +4,12 @@ declare(strict_types=1);
 error_reporting(E_ALL);
 ini_set('display_errors', '0');
 date_default_timezone_set('Europe/Paris');
+umask(0077);   // ce que le site écrit n'est lisible que par lui
 
 class Refus extends Exception {}
 const DONNEES = __DIR__ . '/donnees';
 const ZIP_MAX = 8 * 1024 * 1024;
-const INTERDITS = ['exe', 'dll', 'com', 'scr', 'pif', 'bat', 'cmd', 'ps1', 'psm1', 'psd1', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'hta', 'lnk', 'url', 'msi', 'msp', 'reg', 'jar', 'cpl', 'inf', 'chm', 'pak', 'ucas', 'utoc', 'php', 'phtml', 'phar'];
+const INTERDITS = ['exe', 'dll', 'com', 'scr', 'pif', 'bat', 'cmd', 'ps1', 'psm1', 'psd1', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'hta', 'lnk', 'url', 'msi', 'msp', 'reg', 'jar', 'cpl', 'inf', 'chm', 'pak', 'ucas', 'utoc', 'php', 'phtml', 'phar', 'sh', 'py', 'pyw', 'scf', 'library-ms', 'searchconnector-ms', 'appref-ms', 'application', 'settingcontent-ms', 'msix', 'appx', 'iso', 'vhd', 'vhdx', 'img', 'html', 'htm', 'mht', 'svg', 'sys', 'ocx', 'gadget', 'diagcab'];
 
 function config(string $cle)
 {
@@ -34,9 +35,10 @@ function secret(): string
     static $s = null;
     if ($s !== null) return $s;
     $f = DONNEES . '/secret.php';
-    if (!is_file($f)) { @file_put_contents($f, "<?php return '" . bin2hex(random_bytes(16)) . "';\n", LOCK_EX); }
+    // 'x' : deux premières visites en même temps ne se donnent pas deux secrets
+    if (!is_file($f) && ($h = @fopen($f, 'x'))) { fwrite($h, "<?php return '" . bin2hex(random_bytes(16)) . "';\n"); fclose($h); }
     $s = is_file($f) ? (string) require $f : '';
-    if (!preg_match('/^[0-9a-f]{32}$/', $s)) throw new RuntimeException('donnees/secret.php illisible');
+    if (!preg_match('/^[0-9a-f]{32}$/D', $s)) throw new RuntimeException('donnees/secret.php illisible');
     return $s;
 }
 function db(): PDO
@@ -47,7 +49,7 @@ function db(): PDO
     $o = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false];
     if ($m) { $b = new PDO("mysql:host={$m['hote']};dbname={$m['base']};charset=utf8mb4", $m['utilisateur'], $m['motdepasse'], $o); $id = 'INTEGER PRIMARY KEY AUTO_INCREMENT'; $long = 'MEDIUMTEXT'; $fin = ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'; }
     else { $b = new PDO('sqlite:' . DONNEES . '/' . secret() . '.v2.sqlite', null, null, $o); $b->exec('PRAGMA busy_timeout=5000'); $b->exec('PRAGMA journal_mode=WAL'); $id = 'INTEGER PRIMARY KEY AUTOINCREMENT'; $long = 'TEXT'; $fin = ''; }
-    $temoin = DONNEES . '/' . secret() . '.v4' . ($m ? 'm' : 's');
+    $temoin = DONNEES . '/' . secret() . '.v5' . ($m ? 'm' : 's');
     if (!is_file($temoin)) {
         foreach ([
             "comptes (id $id, pseudo VARCHAR(24) NOT NULL, cle VARCHAR(190) NOT NULL UNIQUE, passe VARCHAR(255) NOT NULL, admin INTEGER NOT NULL, banni INTEGER NOT NULL DEFAULT 0, oubli VARCHAR(64) NOT NULL DEFAULT '', oubli_fin INTEGER NOT NULL DEFAULT 0, cree INTEGER NOT NULL)",
@@ -64,6 +66,7 @@ function db(): PDO
         ] as $t) $b->exec("CREATE TABLE IF NOT EXISTS $t$fin");
         try { $b->exec('ALTER TABLE chronos ADD COLUMN passages TEXT'); } catch (PDOException $e) { $b->query('SELECT passages FROM chronos LIMIT 1'); }   // déjà là
         try { $b->exec('ALTER TABLE comptes ADD COLUMN steam VARCHAR(20)'); } catch (PDOException $e) { $b->query('SELECT steam FROM comptes LIMIT 1'); }
+        foreach (['liens' => 'ip CHAR(64)', 'routes' => 'compte INTEGER'] as $t => $col) try { $b->exec("ALTER TABLE $t ADD COLUMN $col"); } catch (PDOException $e) { $b->query('SELECT ' . explode(' ', $col)[0] . " FROM $t LIMIT 1"); }
         try { $b->exec('CREATE UNIQUE INDEX comptes_steam ON comptes (steam)'); } catch (PDOException $e) {}
         foreach (['chronos_route' => 'chronos (route)', 'chronos_compte' => 'chronos (compte)', 'essais_quoi' => 'essais (quoi)'] as $n => $s) { try { $b->exec("CREATE INDEX $n ON $s"); } catch (PDOException $e) {} }
         file_put_contents($temoin, '');
@@ -100,7 +103,7 @@ function cle_pseudo(string $p): string { return mb_strtolower(trim((string) preg
 /** $steam : un identifiant que Steam vient de confirmer */
 function creer_compte(string $steam, string $nom, $invitation): array
 {
-    limite('creer' . ip(), 20, 3600, 'Trop d\'essais : réessayez dans une heure.');
+    limite('creer' . ip(), 20, 3600, 'Trop d\'essais : réessayez dans une heure.'); limite('creer', 300, 86400, 'Trop d\'essais sur ce site aujourd\'hui : réessayez demain.');
     if (trim((string) config('invitation')) !== '' && !hash_equals(trim((string) config('invitation')), trim(is_string($invitation) ? $invitation : ''))) throw new Refus("Ce n'est pas le bon code d'invitation.");
     $p = pseudo_libre($nom, 0); $premier = !un('SELECT id FROM comptes LIMIT 1');
     q("INSERT INTO comptes (pseudo, cle, passe, admin, cree, steam) VALUES (?,?,'',?,?,?)", [$p, cle_pseudo($p), $premier ? 1 : 0, time(), $steam]);
@@ -139,16 +142,22 @@ function meme_route(array $a, array $b): bool
     foreach ($a['c'] as $i => $v) if (abs($v - $b['c'][$i]) > 20) return false;
     return true;
 }
-function route(array $d): int
+function route(array $d, int $compte): int
 {
-    $piste = (string) ($d['row'] ?? ''); if (!preg_match('/^[A-Za-z0-9_]{3,80}$/', $piste)) throw new Refus('Spéciale inconnue.');
+    $piste = (string) ($d['row'] ?? ''); if (!preg_match('/^[A-Za-z0-9_]{3,80}$/D', $piste)) throw new Refus('Spéciale inconnue.');
     $km = nombre($d['km'] ?? null, 0.2, 80, 'longueur'); $p = profil($d['profil'] ?? null);
     $trace = []; foreach (array_slice(is_array($d['trace'] ?? null) ? $d['trace'] : [], 0, 240) as $x) $trace[] = [(int) nombre($x[0] ?? null, -1e6, 1e6, 'tracé'), (int) nombre($x[1] ?? null, -1e6, 1e6, 'tracé'), (int) nombre($x[2] ?? null, -1000, 9000, 'tracé')];
-    $la = tous('SELECT id, numero, km, profil FROM routes WHERE piste = ? ORDER BY numero', [$piste]);
-    foreach ($la as $r) if (abs($r['km'] - $km) <= 0.02 && meme_route($p, json_decode($r['profil'], true))) return (int) $r['id'];
-    if (count($la) >= 60) throw new Refus('Trop de versions de cette spéciale.');
+    $la = tous('SELECT id, numero, km, profil, compte FROM routes WHERE piste = ? ORDER BY numero', [$piste]);
+    foreach ($la as $r) if (abs($r['km'] - $km) <= 0.02 && meme_route($p, json_decode($r['profil'], true))) {
+        // son auteur a le dernier mot sur le nom affiché, pas le premier passé
+        $a = rallye_de($piste); if ($a && (int) $a['compte'] === $compte) q('UPDATE routes SET nom = ?, rallye = ?, variante = ? WHERE id = ?', [texte($d['nom'] ?? '', 120, $piste), texte($d['rallye'] ?? '', 120), texte($d['variante'] ?? '', 80, 'Complète'), $r['id']]);
+        return (int) $r['id'];
+    }
+    // chacun sa part : personne ne peut remplir la place des autres
+    if (count(array_filter($la, fn($r) => (int) $r['compte'] === $compte)) >= 25 || count($la) >= 300) throw new Refus('Trop de versions de cette spéciale.');
+    limite('nouvelleroute' . $compte, 120, 86400, 'Trop de nouvelles spéciales aujourd\'hui : réessayez demain.');
     $n = $la ? (int) end($la)['numero'] + 1 : 1;
-    q('INSERT INTO routes (piste, numero, km, nom, rallye, variante, profil, trace, cree) VALUES (?,?,?,?,?,?,?,?,?)', [$piste, $n, $km, texte($d['nom'] ?? '', 120, $piste), texte($d['rallye'] ?? '', 120), texte($d['variante'] ?? '', 80, 'Complète'), json_encode($p), json_encode($trace), time()]);
+    q('INSERT INTO routes (piste, numero, km, nom, rallye, variante, profil, trace, cree, compte) VALUES (?,?,?,?,?,?,?,?,?,?)', [$piste, $n, $km, texte($d['nom'] ?? '', 120, $piste), texte($d['rallye'] ?? '', 120), texte($d['variante'] ?? '', 80, 'Complète'), json_encode($p), json_encode($trace), time(), $compte]);
     return (int) db()->lastInsertId();
 }
 /** Le meilleur temps de chaque pilote dans chaque voiture */
@@ -179,8 +188,8 @@ function verifier_zip(string $f): array
         for ($i = 0; $i < $z->numFiles; $i++) {
             $s = $z->statIndex($i); $n = str_replace('\\', '/', $s['name']); $p = explode('/', rtrim($n, '/')); $id ??= $p[0]; $total += $s['size'];
             $tout[] = $n . '|' . $s['size'] . '|' . $s['crc'];
-            if ($p[0] !== $id || !preg_match('/^[a-z0-9][a-z0-9_]{0,79}$/', $id)) throw new Refus('Ce zip ne vient pas du générateur.');
-            foreach ($p as $m) if ($m === '' || $m === '.' || $m === '..' || preg_match('/[:*?"<>|\x00-\x1f]|[. ]$/', $m)) throw new Refus('Zip refusé : nom de fichier anormal.');
+            if ($p[0] !== $id || !preg_match('/^[a-z0-9][a-z0-9_]{0,79}$/D', $id)) throw new Refus('Ce zip ne vient pas du générateur.');
+            foreach ($p as $m) if ($m === '' || $m === '.' || $m === '..' || preg_match('/[:*?"<>|\x00-\x1f]|[. ]$/D', $m)) throw new Refus('Zip refusé : nom de fichier anormal.');
             if (in_array(strtolower(pathinfo($n, PATHINFO_EXTENSION)), INTERDITS, true)) throw new Refus('Zip refusé : il contient un programme.');
             if (isset($p[2]) && in_array($p[2], ['build', 'stage_ir'], true)) throw new Refus('Zip refusé : partagez la version légère, sans les données téléchargées.');
             $projet = $projet || $n === "$id/$id.acrmg";
@@ -252,23 +261,38 @@ function parcours(int $compte): array
 }
 
 // ---------- Steam (OpenID 2.0) : le mot de passe ne se tape que chez Steam, qui nous rend un identifiant ----------
-function steam_url(): string { return getenv('ACR_TEST_STEAM') ?: 'https://steamcommunity.com/openid/login'; }
+/** Les adresses d'essai ne valent que sur le petit serveur de développement de PHP */
+function essai(string $n): string { return PHP_SAPI === 'cli-server' ? (string) getenv($n) : ''; }
+function steam_url(): string { return essai('ACR_TEST_STEAM') ?: 'https://steamcommunity.com/openid/login'; }
 function steam_possible(): bool { return function_exists('curl_init') || ini_get('allow_url_fopen') && extension_loaded('openssl'); }
+/**
+ * L'adresse du site. Le navigateur l'annonce, mais on ne le croit qu'une fois : sinon, une connexion Steam faite sur un autre
+ * site pourrait être rejouée ici, en se faisant passer pour lui. Elle est retenue à la première connexion réussie.
+ */
 function adresse(): string
 {
     if (config('adresse') !== '') return rtrim((string) config('adresse'), '/') . '/';
-    $h = preg_match('/^[A-Za-z0-9.-]+(:\d+)?$/', $_SERVER['HTTP_HOST'] ?? '') ? $_SERVER['HTTP_HOST'] : 'localhost';
-    return (https() ? 'https' : 'http') . "://$h" . rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/') . '/';
+    return adresse_retenue() ?: adresse_vue();
 }
+function adresse_vue(): string
+{
+    $h = preg_match('/^[A-Za-z0-9.-]+(:\d+)?$/D', $_SERVER['HTTP_HOST'] ?? '') ? strtolower($_SERVER['HTTP_HOST']) : 'localhost';
+    return (https() ? 'https' : 'http') . "://$h" . dossier();
+}
+function dossier(): string { return rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/') . '/'; }
+function adresse_retenue(): string { $f = DONNEES . '/' . secret() . '.adresse'; return is_file($f) ? trim((string) file_get_contents($f)) : ''; }
+function retenir_adresse(): void { if (config('adresse') === '' && adresse_retenue() === '') file_put_contents(DONNEES . '/' . secret() . '.adresse', adresse_vue(), LOCK_EX); }
+function sur(string $a): bool { return strncmp($a, 'https://', 8) === 0 || preg_match('#^http://(localhost|127\.0\.0\.1)[:/]#', $a) === 1; }
 function steam_depart(): string
 {
+    if (!sur(adresse())) throw new Refus('Ouvrez ce site par son adresse en https:// : sans elle, votre connexion pourrait être volée. Si vous y êtes déjà, remplissez « adresse » dans config.php.');
     $etat = bin2hex(random_bytes(16)); $_SESSION['steam_retour'] = $r = adresse() . 'index.php?p=retour&etat=' . $etat; $c = 'http://specs.openid.net/auth/2.0';
     return steam_url() . '?' . http_build_query(['openid.ns' => $c, 'openid.mode' => 'checkid_setup', 'openid.return_to' => $r, 'openid.realm' => adresse(), 'openid.identity' => "$c/identifier_select", 'openid.claimed_id' => "$c/identifier_select"]);
 }
 /** Le nom affiché sur le profil Steam ; '' s'il n'arrive pas */
 function nom_steam(string $id): string
 {
-    $x = lire_page(getenv('ACR_TEST_PROFIL') ?: "https://steamcommunity.com/profiles/$id/?xml=1");
+    $x = lire_page(essai('ACR_TEST_PROFIL') ?: "https://steamcommunity.com/profiles/$id/?xml=1");
     if (!preg_match('#<steamID>\s*(?:<!\[CDATA\[(.*?)\]\]>|([^<]*))\s*</steamID>#su', $x, $m)) return '';
     $n = html_entity_decode($m[1] !== '' ? $m[1] : ($m[2] ?? ''), ENT_QUOTES, 'UTF-8');
     return texte(preg_replace('/[\p{C}\p{Zl}\p{Zp}]+/u', '', $n), 24);
@@ -291,7 +315,7 @@ function suivre_steam(array $c, ?string $nom = null): array
 function invitation_ok(): bool { $i = trim((string) config('invitation')); return $i === '' || hash_equals($i, trim((string) ($_SESSION['invitation'] ?? ''))); }
 function lire_page(string $url): string
 {
-    if (function_exists('curl_init')) { $c = curl_init($url); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_USERAGENT => 'ACR-Simple-Launcher-site', CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP]); $r = curl_exec($c); return is_string($r) ? $r : ''; }
+    if (function_exists('curl_init')) { $c = curl_init($url); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_USERAGENT => 'ACR-Simple-Launcher-site', CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3, CURLOPT_PROTOCOLS => essai('ACR_TEST_PROFIL') ? CURLPROTO_HTTP : CURLPROTO_HTTPS]); $r = curl_exec($c); return is_string($r) ? $r : ''; }
     $r = @file_get_contents($url, false, stream_context_create(['http' => ['header' => 'User-Agent: ACR-Simple-Launcher-site', 'timeout' => 8]])); return is_string($r) ? $r : '';
 }
 /** Deux comptes de la même personne : tout passe dans le premier */

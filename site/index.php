@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
 header("Content-Security-Policy: default-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
-header('X-Content-Type-Options: nosniff'); header('Referrer-Policy: same-origin'); header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff'); header('Referrer-Policy: same-origin'); header('Cache-Control: no-store'); if (https()) header('Strict-Transport-Security: max-age=15552000');
 
 function h($s): string { return htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function km($v): string { return number_format((float) $v, 1, ',', ' ') . ' km'; }
@@ -49,8 +49,13 @@ function courbe(array $ms): string
 function suite(): string { $s = $_SESSION['suite'] ?? 'index.php'; unset($_SESSION['suite']); return $s; }
 function ouvrir(array $c): void { $suite = $_SESSION['suite'] ?? null; session_regenerate_id(true); $_SESSION = ($suite ? ['suite' => $suite] : []) + ['garde' => bin2hex(random_bytes(16)), 'compte' => (int) $c['id']]; }
 
-if ($m = manques()) { http_response_code(503); session_start(); echo '<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><title>Installation</title><link rel="stylesheet" href="style.css"><main class="etroit"><h1>Presque prêt</h1><p>Il manque :</p><ul><li>' . implode('<li>', array_map('h', $m)) . '</ul></main>'; exit; }
-session_name('acrsl'); session_set_cookie_params(['lifetime' => 30 * 86400, 'path' => '/', 'secure' => https(), 'httponly' => true, 'samesite' => 'Lax']); ini_set('session.use_strict_mode', '1'); ini_set('session.gc_maxlifetime', (string) (30 * 86400)); session_start();
+if ($m = manques()) { http_response_code(503); echo '<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><title>Installation</title><link rel="stylesheet" href="style.css"><main class="etroit"><h1>Presque prêt</h1><p>Il manque :</p><ul><li>' . implode('<li>', array_map('h', $m)) . '</ul></main>'; exit; }
+// une seule adresse : www ou sans www, c'est la même maison
+$ici = $_SERVER['HTTP_HOST'] ?? ''; $la = (string) parse_url(adresse(), PHP_URL_HOST) . (($port = parse_url(adresse(), PHP_URL_PORT)) ? ":$port" : '');
+if (strcasecmp($ici, $la) !== 0 && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && !isset($_GET['bis'])) aller(adresse() . 'index.php?' . http_build_query(array_filter($_GET, 'is_string') + ['bis' => 1]));
+// les sessions restent ici : chez un hébergeur partagé, le dossier commun est lisible ou vidé par d'autres
+$dossier = DONNEES . '/' . secret() . '-sessions'; if (!is_dir($dossier)) @mkdir($dossier, 0700); if (is_writable($dossier)) { session_save_path($dossier); ini_set('session.gc_probability', '1'); ini_set('session.gc_divisor', '200'); }
+session_name('acrsl'); session_set_cookie_params(['lifetime' => 30 * 86400, 'path' => dossier(), 'secure' => strncmp(adresse(), 'https://', 8) === 0, 'httponly' => true, 'samesite' => 'Lax']); ini_set('session.use_strict_mode', '1'); ini_set('session.gc_maxlifetime', (string) (30 * 86400)); session_start();
 $_SESSION['garde'] ??= bin2hex(random_bytes(16));
 $moi = null;
 
@@ -99,12 +104,12 @@ try {
             case 'bannir': if ($chef) { q('UPDATE comptes SET banni = 1 - banni WHERE id = ? AND admin = 0', [$id]); $dit = 'Pilote mis à jour.'; } break;
             case 'effacer': if ($chef && (int) un('SELECT COUNT(*) AS n FROM comptes')['n'] > 1) throw new Refus('Vous êtes l\'administrateur : sans vous, plus personne ne pourrait tenir le site. Pour tout arrêter, supprimez-le chez l\'hébergeur.'); if (cle_pseudo(texte($_POST['ancien'] ?? '', 60)) !== $moi['cle']) throw new Refus('Tapez votre pseudo exactement pour confirmer.'); foreach (tous('SELECT * FROM rallyes WHERE compte = ?', [$mon]) as $r) retirer_rallye($r); q("UPDATE rallyes SET compte = 0, nom = '' WHERE compte = ?", [$mon]); foreach (['chronos', 'jetons', 'notes'] as $t) q("DELETE FROM $t WHERE compte = ?", [$mon]); q('DELETE FROM comptes WHERE id = ?', [$mon]); $_SESSION = ['garde' => bin2hex(random_bytes(16)), 'dit' => 'Votre compte et tout ce que vous aviez envoyé sont effacés.']; aller('index.php');
         }
-        $_SESSION['dit'] = $dit; $vers = (string) ($_POST['vers'] ?? ''); aller(preg_match('/^index\.php\?p=(route|compte)(&(id|voiture)=[A-Za-z0-9_]*)*$/', $vers) ? $vers : lien('compte'));
+        $_SESSION['dit'] = $dit; $vers = (string) ($_POST['vers'] ?? ''); aller(preg_match('/^index\.php\?p=(route|compte)(&(id|voiture)=[A-Za-z0-9_]*)*$/D', $vers) ? $vers : lien('compte'));
     }
 
     if ($p === 'steam') aller(steam_depart());
     if ($p === 'retour') {
-        $st = steam_retour();
+        $st = steam_retour(); retenir_adresse();
         $c = un('SELECT * FROM comptes WHERE steam = ?', [$st]); if ($c && $c['banni']) throw new Refus('Ce compte a été suspendu sur ce site.');
         if (!$c && invitation_ok()) { $c = creer_compte($st, nom_steam($st), $_SESSION['invitation'] ?? ''); if ($c['admin']) $_SESSION['dit'] = 'Premier compte du site : vous en êtes l\'administrateur.'; }
         if ($c) { $dit = $_SESSION['dit'] ?? ''; ouvrir(suivre_steam($c)); if ($dit !== '') $_SESSION['dit'] = $dit; aller(suite()); }
@@ -113,10 +118,10 @@ try {
     if ($p === 'bienvenue' && !$moi && isset($_SESSION['steam'])) page('Bienvenue', '<div class="etroit"><h1>Bienvenue</h1><p>Steam vous a reconnu. Ce site est privé : il ne manque que le code d\'invitation, une seule fois.</p>' . formulaire('steaminscrire', champ('invitation', 'Code d\'invitation'), 'Entrer')
         . '<p class="doux">Le site garde votre identifiant Steam, votre nom Steam, vos chronos et vos rallyes. Tout s\'efface depuis votre compte.</p></div>');
     if ($p === 'lier') {
-        $code = strtoupper(is_string($_GET['code'] ?? null) ? $_GET['code'] : ''); if (!preg_match('/^[A-Z0-9]{8}$/', $code)) throw new Refus('Code illisible : recommencez depuis le launcher.');
+        $code = strtoupper(is_string($_GET['code'] ?? null) ? $_GET['code'] : ''); if (!preg_match('/^[A-Z0-9]{8}$/D', $code)) throw new Refus('Code illisible : recommencez depuis le launcher.');
         if (!$moi) { $_SESSION['suite'] = lien('lier', ['code' => $code]); aller(lien('steam')); }
         $x = un('SELECT * FROM liens WHERE code = ? AND compte IS NULL AND cree > ?', [$code, time() - 900]); if (!$x) throw new Refus('Ce code a expiré ou a déjà servi : recommencez depuis le launcher.');
-        page('Connecter le launcher', '<div class="etroit"><h1>Connecter « ' . h($x['nom']) . ' » ?</h1><p>Le launcher doit afficher exactement ce code :</p><p class="code">' . h(substr($code, 0, 4) . ' ' . substr($code, 4)) . '</p><p>Ce PC pourra envoyer des chronos et des rallyes au nom de ' . h($moi['pseudo']) . '. Si vous n\'avez rien demandé, fermez cette page.</p>' . bouton('lier', 'Connecter ce PC', ['code' => $code], 'bouton') . '</div>', $moi);
+        page('Connecter le launcher', '<div class="etroit"><h1>Connecter « ' . h($x['nom']) . ' » ?</h1><p>Le launcher doit afficher exactement ce code :</p><p class="code">' . h(substr($code, 0, 4) . ' ' . substr($code, 4)) . '</p><p>Ce PC pourra envoyer des chronos et des rallyes au nom de ' . h($moi['pseudo']) . '. Si vous n\'avez rien demandé, fermez cette page.</p>' . ($x['ip'] !== ip() ? '<p class="note">Attention : cette demande vient d\'une autre connexion Internet que la vôtre. Si quelqu\'un vous a envoyé ce lien, n\'acceptez pas : il pourrait agir à votre place.</p>' : '') . bouton('lier', 'Connecter ce PC', ['code' => $code], 'bouton') . '</div>', $moi);
     }
     if (!$moi && ($p === 'entrer' || config('prive'))) page('Connexion', '<div class="etroit"><h1>' . h(config('nom')) . '</h1><p>Rallyes à télécharger et classements, entre copains.</p>' . bouton_steam() . '<p class="doux">Le mot de passe se tape chez Steam ; ce site ne le voit jamais.</p></div>');
 

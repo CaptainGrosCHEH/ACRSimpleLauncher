@@ -10,7 +10,7 @@ function rendre(array $d, int $code = 200): void { http_response_code($code); he
 function pilote(): array
 {
     $j = $_SERVER['HTTP_X_JETON'] ?? '';
-    $p = preg_match('/^[0-9a-f]{64}$/', $j) ? un('SELECT p.*, t.id AS jeton, t.vu FROM jetons t JOIN comptes p ON p.id = t.compte WHERE t.hache = ? AND p.steam IS NOT NULL', [hash('sha256', $j)]) : null;
+    $p = preg_match('/^[0-9a-f]{64}$/D', $j) ? un('SELECT p.*, t.id AS jeton, t.vu FROM jetons t JOIN comptes p ON p.id = t.compte WHERE t.hache = ? AND p.steam IS NOT NULL', [hash('sha256', $j)]) : null;
     if (!$p) rendre(['erreur' => "Ce PC n'est plus connecté au site : reconnectez-vous avec Steam.", 'delie' => true], 401);
     if ($p['banni']) throw new Refus('Ce compte a été suspendu sur ce site.');
     if ($p['vu'] < time() - 300) q('UPDATE jetons SET vu = ? WHERE id = ?', [time(), $p['jeton']]);
@@ -35,7 +35,7 @@ try {
         // avec Steam : le launcher demande un code, le pilote le confirme sur le site, le launcher vient chercher son jeton
         case 'lien/debut':
             limite('lien' . ip(), 20, 3600, 'Trop de demandes : réessayez dans une heure.'); $d = corps(2000); q('DELETE FROM liens WHERE cree < ?', [time() - 900]);
-            $code = code(8); $s = bin2hex(random_bytes(32)); q('INSERT INTO liens (code, secret, nom, cree) VALUES (?,?,?,?)', [$code, hash('sha256', $s), texte($d['pc'] ?? '', 60, 'PC'), time()]);
+            $code = code(8); $s = bin2hex(random_bytes(32)); q('INSERT INTO liens (code, secret, nom, cree, ip) VALUES (?,?,?,?,?)', [$code, hash('sha256', $s), texte($d['pc'] ?? '', 60, 'PC'), time(), ip()]);
             rendre(['code' => $code, 'secret' => $s]);
         case 'lien/fin':
             $d = corps(2000); $l = un('SELECT * FROM liens WHERE secret = ? AND cree > ?', [hash('sha256', is_string($d['secret'] ?? null) ? $d['secret'] : ''), time() - 900]); if (!$l) throw new Refus('Ce code a expiré : recommencez.');
@@ -45,17 +45,17 @@ try {
             $j = bin2hex(random_bytes(32)); q('INSERT INTO jetons (hache, compte, nom, cree, vu) VALUES (?,?,?,?,?)', [hash('sha256', $j), $c['id'], $l['nom'], time(), time()]); rendre(['jeton' => $j, 'pseudo' => $c['pseudo']]);
         case 'compte/sortir': q('DELETE FROM jetons WHERE id = ?', [pilote()['jeton']]); rendre([]);
 
-        case 'route': $p = pilote(); limite('route' . $p['id'], 300, 3600, 'Trop de demandes : réessayez plus tard.'); rendre(['route' => route(corps(3000000))]);
+        case 'route': $p = pilote(); limite('route' . $p['id'], 300, 3600, 'Trop de demandes : réessayez plus tard.'); rendre(['route' => route(corps(3000000), (int) $p['id'])]);
         case 'chrono':
             $p = pilote(); $d = corps(5000); limite('chrono' . $p['id'], 200, 3600, 'Trop de chronos en une heure.');
-            $cle = (string) ($d['cle'] ?? ''); if (!preg_match('/^[0-9a-f]{32}$/', $cle)) throw new Refus('Chrono illisible.');
+            $cle = (string) ($d['cle'] ?? ''); if (!preg_match('/^[0-9a-f]{32}$/D', $cle)) throw new Refus('Chrono illisible.');
             $o = un('SELECT id, km, piste FROM routes WHERE id = ?', [(int) ($d['route'] ?? 0)]); if (!$o) throw new Refus('Route inconnue du site.');
             $ms = (int) nombre($d['ms'] ?? null, 15000, 7200000, 'temps'); $metres = nombre($d['metres'] ?? null, 0, 100000, 'distance');
             if (abs($metres / 1000 - $o['km']) > (strncmp($o['piste'], 'AcrMg', 5) === 0 ? 0.15 : 0.25) * $o['km'])   // la longueur des spéciales du jeu est arrondie au kilomètre
                  throw new Refus('Chrono refusé : la distance ne correspond pas à la spéciale.');
             if ($o['km'] / ($ms / 3600000) > 230) throw new Refus('Chrono refusé : moyenne impossible.');
-            if (!preg_match('/^[A-Za-z0-9_]{2,60}$/', (string) ($d['voiture'] ?? ''))) throw new Refus('Voiture inconnue.');
-            if (!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/', (string) ($d['date'] ?? ''))) throw new Refus('Date illisible.');
+            if (!preg_match('/^[A-Za-z0-9_]{2,60}$/D', (string) ($d['voiture'] ?? ''))) throw new Refus('Voiture inconnue.');
+            if (!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/D', (string) ($d['date'] ?? ''))) throw new Refus('Date illisible.');
             if (!un('SELECT id FROM chronos WHERE cle = ?', [$cle])) q('INSERT INTO chronos (cle, compte, route, voiture, voiturenom, ms, remises, meteo, humidite, fait, recu, passages) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
                 [$cle, $p['id'], $o['id'], $d['voiture'], texte($d['voitureNom'] ?? '', 80, $d['voiture']), $ms, (int) nombre($d['remises'] ?? 0, 0, 10000, 'remises'), texte($d['meteo'] ?? '', 20), nombre($d['humidite'] ?? 0, 0, 1, 'humidité'), $d['date'], time(), lire_passages($d['passages'] ?? null, $ms)]);
             $rang = 0; foreach (classement((int) $o['id'], $d['voiture']) as $i => $c) if ((int) $c['compte'] === (int) $p['id']) $rang = $i + 1;
@@ -69,6 +69,7 @@ try {
         case 'rallye': // le zip est le corps ; le reste, dans l'en-tête
             $p = pilote(); limite('zip' . $p['id'], 40, 86400, 'Trop d\'envois aujourd\'hui.');
             $e = json_decode((string) base64_decode($_SERVER['HTTP_X_RALLYE'] ?? '', true), true); if (!is_array($e)) throw new Refus('Demande illisible.');
+            foreach (glob(DONNEES . '/zip*') ?: [] as $f) if (@filemtime($f) < time() - 3600) @unlink($f);   // un envoi coupé net
             $tmp = tempnam(DONNEES, 'zip');
             try {
                 $n = file_put_contents($tmp, file_get_contents('php://input', false, null, 0, ZIP_MAX + 1));

@@ -319,7 +319,7 @@ namespace AcrLauncher
         string _etape = "", _erreur = "", _avis = ""; bool _occupe; JsonObject _session; Process _proc;
         int Commande(string[] args, Dictionary<string, string> env, string dossier, StringBuilder dit)
         {
-            var i = new ProcessStartInfo(_test != null ? Environment.ProcessPath : "pwsh.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, WorkingDirectory = dossier, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
+            var i = new ProcessStartInfo(Environment.ProcessPath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, WorkingDirectory = dossier, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
             foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass" }.Concat(args)) i.ArgumentList.Add(a);
             foreach (var e in env) i.Environment[e.Key] = e.Value;
             Process p;
@@ -818,7 +818,8 @@ namespace AcrLauncher
         /// Refait la liste du jeu avec ces spéciales, par-dessus celles des autres mods : le script du générateur s'en charge
         void PoserDansLeJeu(List<string> specs)
         {
-            string jeu = Jeu(), w = Travail(), appli = Appli() ?? throw new Refus("ACR Map Generator est introuvable."), b = Path.Combine(appli, "_internal", "builder"); string Q(string s) => "'" + s.Replace("'", "''") + "'";
+            string jeu = Jeu(), w = Travail(), appli = Appli() ?? throw new Refus("ACR Map Generator est introuvable."), b = Path.Combine(appli, "_internal", "builder"); string Q(string s) => "'" + Regex.Replace(s, "['\u2018\u2019\u201a\u201b]", "$0$0") + "'";   // PowerShell ferme aussi une chaîne sur une apostrophe courbe
+            
             var perdues = specs.Where(f => PerduE(S(LireJson(f)?["IrDir"]))).Select(f => Installees().FirstOrDefault(x => S(x["id"]) == Path.GetFileNameWithoutExtension(f).ToLowerInvariant())).Select(x => S(x?["nom"])).ToList();
             if (perdues.Count > 0) throw new Refus($"Les fichiers de {string.Join(", ", perdues)} ne sont plus dans le générateur : décochez-les aussi, ou réinstallez-les depuis le générateur.");
             if (Commande(new[] { "-Command", $"& {Q(Path.Combine(b, "scripts", "install-ir-stages.ps1"))} -Prefix {Q(Prefixe)} {(specs.Count > 0 ? "-Stages " + string.Join(", ", specs.Select(Q)) : "-Uninstall")}; exit $LASTEXITCODE" }, Milieu(jeu, w, appli), b, new StringBuilder()) != 0) throw new Refus("Le jeu n'a pas pu être mis à jour. Le journal, dans Réglages, en donne la raison.");
@@ -862,12 +863,12 @@ namespace AcrLauncher
             if (f == null || !File.Exists(f) || Outil() == null) { Navigateur("https://github.com/CaptainGrosCHEH/ACRSimpleSpecialGenerator"); return; }
             try { using var _ = Process.Start(new ProcessStartInfo(f) { UseShellExecute = true, WorkingDirectory = a }); } catch (System.ComponentModel.Win32Exception) { throw new Refus("Windows n'a pas ouvert ACR Simple Special Generator."); }
         }
-        void OuvrirMods() { var m = Mods() ?? throw new Refus("Assetto Corsa Rally est introuvable."); Directory.CreateDirectory(m); if (W) using (Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true, ArgumentList = { m } })) { } }
+        void OuvrirMods() { var m = Mods() ?? throw new Refus("Assetto Corsa Rally est introuvable."); Directory.CreateDirectory(m); if (W) using (Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = true, ArgumentList = { m } })) { } }
         void LancerOutil(string action, string zip)
         {
             var o = Outil() ?? throw new Refus("ACR Simple Special Generator n'est pas installé, ou date d'avant « Importer / Exporter » : relancez son Installer.cmd.");
             if (_test != null) { File.WriteAllText(Path.Combine(_test, "outil"), action + "|" + zip); return; }
-            var i = new ProcessStartInfo("powershell.exe") { UseShellExecute = true };
+            var i = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe")) { UseShellExecute = true };
             foreach (var a in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-NoExit", "-File", o, "-Action", action }) i.ArgumentList.Add(a);
             if (zip != null) { i.ArgumentList.Add("-Zip"); i.ArgumentList.Add(zip); }
             using var _ = Process.Start(i);
@@ -900,7 +901,7 @@ namespace AcrLauncher
             using (r)
             {
                 if ((int)r.StatusCode / 100 == 3) { var v = r.Headers.Location; throw new Refus(v != null && v.IsAbsoluteUri ? $"Le site renvoie vers {v.GetLeftPart(UriPartial.Authority)} : utilisez cette adresse-là." : "Le site répond, mais ce n'est pas celui du launcher à cette adresse."); }
-                string t; try { using var s = new StreamReader(r.Content.ReadAsStream(), Encoding.UTF8); t = s.ReadToEnd(); } catch (Exception e) when (e is IOException || e is HttpRequestException) { throw new Coupe("La connexion a été coupée."); }
+                string t; try { using var s = r.Content.ReadAsStream(); using var m = new MemoryStream(); var b = new byte[65536]; int k; while ((k = s.Read(b, 0, b.Length)) > 0) { m.Write(b, 0, k); if (m.Length > 30 * 1024 * 1024) throw new Refus("La réponse du site est anormalement grosse."); } t = Encoding.UTF8.GetString(m.GetBuffer(), 0, (int)m.Length); } catch (Exception e) when (e is IOException || e is HttpRequestException) { throw new Coupe("La connexion a été coupée."); }
                 JsonNode n = null; try { n = JsonNode.Parse(t); } catch (JsonException) { }
                 if (!(n is JsonObject || n is JsonArray)) { if ((int)r.StatusCode >= 500) throw new Coupe("Le site a un problème : réessayez plus tard."); throw new Refus("Le site répond, mais ce n'est pas celui du launcher à cette adresse."); }
                 if (r.StatusCode == HttpStatusCode.Unauthorized) { lock (_verrou) File.Delete(F("compte.json")); throw new Refus(S(n["erreur"]) ?? "Reconnectez-vous au site."); }
@@ -1011,7 +1012,9 @@ namespace AcrLauncher
         JsonObject Suivis() => LireJson(F("rallyes.json")) as JsonObject ?? new JsonObject();
         JsonObject Suivi(string cle) => Suivis()[Site() + "|" + cle] as JsonObject;
         void Retenir(string cle, JsonObject o) { lock (_verrou) { var l = Suivis(); l[Site() + "|" + cle] = o; Ecrire(F("rallyes.json"), l); } }
-        void Actualiser() { var n = Demander("rallyes", new JsonObject()); var l = n["rallyes"] as JsonArray ?? new JsonArray(); lock (_verrou) { var c = Compte(); if (S(c["jeton"]) != null && S(n["pseudo"]) is string p && p != S(c["pseudo"])) { c["pseudo"] = p; Ecrire(F("compte.json"), c); } _liste = l; _aVoir = false; } }
+        /// Un nom venu du site devient un nom de dossier : rien d'autre que des lettres et des chiffres, donc ni chemin ni partage réseau
+        static readonly Regex CleSure = new Regex("^[a-z0-9][a-z0-9_]{0,79}\\z");
+        void Actualiser() { var n = Demander("rallyes", new JsonObject()); var l = new JsonArray((n["rallyes"] as JsonArray ?? new JsonArray()).Where(x => x is JsonObject && CleSure.IsMatch(S(x["cle"]) ?? "") && x["speciales"] is JsonArray).Select(x => x.DeepClone()).ToArray()); lock (_verrou) { var c = Compte(); if (S(c["jeton"]) != null && S(n["pseudo"]) is string p && p != S(c["pseudo"])) { c["pseudo"] = p; Ecrire(F("compte.json"), c); } _liste = l; _aVoir = false; } }
         JsonNode EnLigne(Func<JsonNode, bool> f) { lock (_verrou) return _liste?.FirstOrDefault(f)?.DeepClone(); }
         /// absent, ajour, maj, ou present : un rallye de ce nom est là, sans qu'on sache quelle version
         string Situation(JsonNode r)
@@ -1050,7 +1053,12 @@ namespace AcrLauncher
             {
                 if (!r.IsSuccessStatusCode || r.Content.Headers.ContentType?.MediaType != "application/zip") { Lire(r); throw new Refus("Le site n'a pas envoyé de zip."); }
                 using (var s = r.Content.ReadAsStream()) using (var o = File.Create(f)) { var b = new byte[65536]; long t = 0; int k; try { while ((k = s.Read(b, 0, b.Length)) > 0) { if ((t += k) > 20 * 1024 * 1024) throw new Refus("Ce zip est anormalement gros : refusé."); o.Write(b, 0, k); } } catch (IOException) { throw new Coupe("La connexion a été coupée : recommencez."); } }
-                try { using var a = ZipFile.OpenRead(f); if (!a.Entries.Any(e => e.FullName == $"{cle}/{cle}.acrmg")) throw new Refus("Ce zip n'est pas le rallye attendu."); } catch (InvalidDataException) { throw new Coupe("Le téléchargement est incomplet : recommencez."); }
+                try
+                {
+                    using var a = ZipFile.OpenRead(f); if (!a.Entries.Any(e => e.FullName == $"{cle}/{cle}.acrmg")) throw new Refus("Ce zip n'est pas le rallye attendu.");
+                    // la taille annoncée peut mentir : on compte ce qui sort vraiment, avant d'ouvrir quoi que ce soit
+                    long vrai = 0; var b = new byte[65536]; foreach (var e in a.Entries) { if (!NomSur(e.FullName.Replace('\\', '/').TrimEnd('/'))) throw new Refus("Rallye refusé : il contient un nom de fichier anormal."); using var x = e.Open(); int k; while ((k = x.Read(b, 0, b.Length)) > 0) if ((vrai += k) > 200L * 1024 * 1024) throw new Refus("Ce zip est anormalement gros : refusé."); }
+                } catch (InvalidDataException) { throw new Coupe("Le téléchargement est incomplet : recommencez."); }
                 return r.Headers.TryGetValues("X-Version", out var v) && int.TryParse(v.First(), out int n) ? n : 1;
             }
         }
