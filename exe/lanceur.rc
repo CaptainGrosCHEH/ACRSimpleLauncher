@@ -1,0 +1,18 @@
+#pragma code_page(65001)
+#include <windows.h>
+1 ICON "../launcher.ico"
+1 RT_MANIFEST "lanceur.manifest"
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION V1,V2,0,0
+PRODUCTVERSION V1,V2,0,0
+BEGIN
+  BLOCK "StringFileInfo" BEGIN BLOCK "040C04B0" BEGIN
+    VALUE "CompanyName", "CaptainGrosCHEH"
+    VALUE "FileDescription", "ACR Simple Launcher"
+    VALUE "FileVersion", VTEXTE
+    VALUE "ProductName", "ACR Simple Launcher"
+    VALUE "ProductVersion", VTEXTE
+    VALUE "OriginalFilename", "ACR Simple Launcher.exe"
+  END END
+  BLOCK "VarFileInfo" BEGIN VALUE "Translation", 0x040C, 1200 END
+END

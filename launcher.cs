@@ -1198,7 +1198,7 @@ namespace AcrLauncher
                 for (int i = 0; i < 6 * 3600 && !_fin; i++) Thread.Sleep(1000);
             }
         }
-        static readonly string[] Pieces = { "launcher.ps1", "launcher.cs", "voitures.json", "speciales-jeu.json", "launcher.ico", "version.txt", "installer.ps1", "web/index.html", "web/app.js", "web/style.css" };
+        static readonly string[] Pieces = { "launcher.ps1", "launcher.cs", "voitures.json", "speciales-jeu.json", "launcher.ico", "version.txt", "installer.ps1", "ACR Simple Launcher.exe", "Desinstaller.exe", "web/index.html", "web/app.js", "web/style.css" };
         void MettreLauncherAJour()
         {
             if (_jeuOuvert) throw new Refus("Fermez d'abord le jeu.");

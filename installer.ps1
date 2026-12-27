@@ -1,42 +1,39 @@
-﻿# Installe ACR Simple Launcher pour ce compte Windows : ses fichiers et deux raccourcis. Ne touche pas au jeu.
-# Le launcher s'en sert aussi pour se mettre à jour : -Cible, le dossier à remplacer ; -Attendre, le programme à laisser finir.
-param([string]$Cible = "", [int]$Attendre = 0)
+﻿# La mise à jour en un clic : le launcher télécharge la nouvelle version, puis lance ce script depuis elle.
+# -Cible, le dossier à remplacer ; -Attendre, le programme à laisser finir. Pour installer : ACR-Simple-Launcher-Installation.exe
+param([Parameter(Mandatory)][string]$Cible, [int]$Attendre = 0)
 $ErrorActionPreference = "Stop"
-if ($Cible) {
-    $avant = Join-Path $PSScriptRoot "avant"
-    $pieces = @("launcher.ps1", "launcher.cs", "voitures.json", "speciales-jeu.json", "launcher.ico", "version.txt", "web")
-    $soi = (Get-Process -Id $PID).Path
-    try {
-        Wait-Process -Id $Attendre -Timeout 60 -ErrorAction SilentlyContinue
-        if (Get-Process -Id $Attendre -ErrorAction SilentlyContinue) { throw "L'ancien launcher ne s'est pas fermé." }
-        New-Item -ItemType Directory -Force $avant | Out-Null
-        foreach ($f in $pieces) { if (Test-Path (Join-Path $Cible $f)) { Copy-Item (Join-Path $Cible $f) $avant -Recurse -Force } }
-        try { foreach ($f in $pieces) { Copy-Item (Join-Path $PSScriptRoot $f) $Cible -Recurse -Force } }
-        catch { foreach ($f in $pieces) { if (Test-Path (Join-Path $avant $f)) { Copy-Item (Join-Path $avant $f) $Cible -Recurse -Force -ErrorAction SilentlyContinue } }; throw }
-    }
-    catch { [IO.File]::WriteAllText((Join-Path $PSScriptRoot "echec.txt"), $_.Exception.Message) }
-    # réussi ou non, le launcher se rouvre
-    if ($IsWindows -or $env:OS -eq "Windows_NT") { Start-Process $soi -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Cible 'launcher.ps1')`"" }
-    else { Start-Process $soi -ArgumentList "-NoProfile -File `"$(Join-Path $Cible 'launcher.ps1')`"" }
-    exit 0
-}
+$nom = "ACR Simple Launcher"; $windows = $IsWindows -or $env:OS -eq "Windows_NT"
+$avant = Join-Path $PSScriptRoot "avant"
+$pieces = @("launcher.ps1", "launcher.cs", "voitures.json", "speciales-jeu.json", "launcher.ico", "version.txt", "LISEZ-MOI.txt", "LICENCES-TIERCES.txt", "$nom.exe", "Desinstaller.exe", "web")
+$soi = (Get-Process -Id $PID).Path
 try {
-    $fichiers = @("launcher.ps1", "launcher.cs", "voitures.json", "speciales-jeu.json", "launcher.ico", "version.txt", "web")
-    foreach ($f in $fichiers) { if (-not (Test-Path (Join-Path $PSScriptRoot $f))) { throw "Il manque $f. Décompressez d'abord tout le zip, puis relancez." } }
-    $pwsh = (Get-Command pwsh.exe -ErrorAction SilentlyContinue | Select-Object -First 1).Source
-    if (-not $pwsh) { $p = Join-Path $env:ProgramFiles "PowerShell\7\pwsh.exe"; if (Test-Path $p) { $pwsh = $p } }
-    if (-not $pwsh) { throw "PowerShell 7 manque (gratuit, de Microsoft). Dans un terminal : winget install --id Microsoft.PowerShell --source winget   puis relancez." }
-    $cible = Join-Path $env:LOCALAPPDATA "Programs\ACR Simple Launcher"
-    New-Item -ItemType Directory -Force $cible | Out-Null
-    foreach ($f in $fichiers) { Copy-Item (Join-Path $PSScriptRoot $f) $cible -Recurse -Force }
-    Get-ChildItem $cible -Recurse -File | Unblock-File
-    foreach ($lieu in @("Desktop", "Programs")) {
-        $r = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath($lieu)) "ACR Simple Launcher.lnk"))
-        $r.TargetPath = $pwsh; $r.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $cible 'launcher.ps1')`""
-        $r.WorkingDirectory = $cible; $r.IconLocation = Join-Path $cible "launcher.ico"; $r.WindowStyle = 7; $r.Save()
-    }
-    Write-Host "ACR Simple Launcher est installé." -ForegroundColor Green
-    Write-Host "S'il était ouvert, fermez sa fenêtre et attendez 3 minutes, ou redémarrez Windows, avant de le rouvrir."
-    Write-Host "Ouvrez-le avec son raccourci, sur le bureau ou dans le menu Démarrer."
+    Wait-Process -Id $Attendre -Timeout 60 -ErrorAction SilentlyContinue
+    if (Get-Process -Id $Attendre -ErrorAction SilentlyContinue) { throw "L'ancien launcher ne s'est pas fermé." }
+    foreach ($f in $pieces) { if (-not (Test-Path (Join-Path $PSScriptRoot $f))) { throw "Il manque $f dans la nouvelle version." } }
+    New-Item -ItemType Directory -Force $avant | Out-Null
+    foreach ($f in $pieces) { if (Test-Path (Join-Path $Cible $f)) { Copy-Item (Join-Path $Cible $f) $avant -Recurse -Force } }
+    try { foreach ($f in $pieces) { Copy-Item (Join-Path $PSScriptRoot $f) $Cible -Recurse -Force } }
+    catch { foreach ($f in $pieces) { if (Test-Path (Join-Path $avant $f)) { Copy-Item (Join-Path $avant $f) $Cible -Recurse -Force -ErrorAction SilentlyContinue } }; throw }
 }
-catch { Write-Host "Échec : $($_.Exception.Message)" -ForegroundColor Red; exit 1 }
+catch { [IO.File]::WriteAllText((Join-Path $PSScriptRoot "echec.txt"), $_.Exception.Message) }
+$exe = Join-Path $Cible "$nom.exe"
+# la liste des applications de Windows et les raccourcis suivent ; les installations d'avant la 0.12 n'y étaient pas
+if ($windows -and (Test-Path $exe) -and (Test-Path (Join-Path $Cible "Desinstaller.exe"))) {
+    try {
+        $cle = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ACRSimpleLauncher"; $d = Join-Path $Cible "Desinstaller.exe"
+        New-Item $cle -Force | Out-Null
+        $textes = @{ DisplayName = $nom; DisplayVersion = ([IO.File]::ReadAllText((Join-Path $Cible "version.txt"))).Trim(); Publisher = "CaptainGrosCHEH"; DisplayIcon = $exe; InstallLocation = $Cible; URLInfoAbout = "https://github.com/CaptainGrosCHEH/ACRSimpleLauncher"; UninstallString = "`"$d`""; QuietUninstallString = "`"$d`" /S" }
+        foreach ($t in $textes.GetEnumerator()) { New-ItemProperty $cle -Name $t.Key -Value $t.Value -PropertyType String -Force | Out-Null }
+        $taille = [int]((Get-ChildItem $Cible -Recurse -File | Measure-Object Length -Sum).Sum / 1KB)
+        foreach ($t in @{ NoModify = 1; NoRepair = 1; EstimatedSize = $taille }.GetEnumerator()) { New-ItemProperty $cle -Name $t.Key -Value $t.Value -PropertyType DWord -Force | Out-Null }
+        foreach ($lieu in "Desktop", "Programs") {
+            $l = Join-Path ([Environment]::GetFolderPath($lieu)) "$nom.lnk"; if ($lieu -eq "Desktop" -and -not (Test-Path $l)) { continue }   # celui du bureau, seulement s'il y est encore
+            $r = (New-Object -ComObject WScript.Shell).CreateShortcut($l); $r.TargetPath = $exe; $r.Arguments = ""; $r.WorkingDirectory = $Cible; $r.IconLocation = "$exe,0"; $r.WindowStyle = 1; $r.Save()
+        }
+    }
+    catch { }   # le launcher marche sans
+}
+# réussi ou non, le launcher se rouvre
+if ($windows -and (Test-Path $exe)) { Start-Process $exe }
+elseif ($windows) { Start-Process $soi -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Cible 'launcher.ps1')`"" }
+else { Start-Process $soi -ArgumentList "-NoProfile -File `"$(Join-Path $Cible 'launcher.ps1')`"" }

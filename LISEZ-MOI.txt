@@ -1,12 +1,19 @@
-﻿ACR SIMPLE LAUNCHER 0.11
+﻿ACR SIMPLE LAUNCHER 0.12
 Un launcher non officiel pour Assetto Corsa Rally : lancer une spéciale avec sa
 voiture, garder ses chronos, importer et exporter des mods, partager le tout avec
 ses copains sur votre propre site.
 
 INSTALLER
-Il faut Windows, le jeu, PowerShell 7 et, pour le lancement direct, ACR Map
-Generator avec ACR Simple Special Generator. Décompressez tout le zip, puis
-double-cliquez sur Installer.cmd.
+Ouvrez ACR-Simple-Launcher-Installation.exe. Il installe aussi PowerShell 7,
+gratuit, de Microsoft, s'il manque : laissez la case cochée. Pour le lancement
+direct, il faut en plus ACR Map Generator avec ACR Simple Special Generator.
+« Windows a protégé votre ordinateur » ? Le programme n'est pas signé (cela se
+paie) : « Informations complémentaires », puis « Exécuter quand même ».
+
+DÉSINSTALLER
+Paramètres de Windows, Applications, ACR Simple Launcher, Désinstaller. Vos
+chronos sont gardés, sauf si vous demandez de les effacer. Remettez d'abord les
+mods et les spéciales retirés du jeu : après, ils restent rangés à côté.
 
 ROULER
 Choisissez la spéciale, la voiture, la météo et l'heure, puis « Rouler ». Le jeu
@@ -84,8 +91,6 @@ où vous roulez), commandes gardées sous un nom, et test du volant.
 
 OÙ SONT MES DONNÉES
 %LOCALAPPDATA%\ACR Simple Launcher (chronos.json : une copie suffit à les garder).
-Pour désinstaller : supprimez ce dossier, %LOCALAPPDATA%\Programs\ACR Simple
-Launcher et les deux raccourcis.
 
 CRÉDITS
 Lancement direct et liste des voitures : ACR Map Generator, d'icq4ever (MIT ou

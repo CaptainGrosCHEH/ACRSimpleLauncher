@@ -15,11 +15,17 @@ spéciales.
 
 ## Installer
 
-1. Installer [PowerShell 7](https://github.com/PowerShell/PowerShell/releases), puis
-   [ACR Simple Special Generator](https://github.com/CaptainGrosCHEH/ACRSimpleSpecialGenerator), et mettre au moins une
-   spéciale dans le jeu avec lui : le lancement direct se sert de ses outils.
-2. Ici : bouton vert **Code** > **Download ZIP**, puis tout décompresser.
-3. Double-cliquer sur `Installer.cmd`.
+1. Télécharger
+   [**ACR-Simple-Launcher-Installation.exe**](https://github.com/CaptainGrosCHEH/ACRSimpleLauncher/raw/main/ACR-Simple-Launcher-Installation.exe)
+   et l'ouvrir. S'il manque PowerShell 7 (gratuit, de Microsoft), il l'installe aussi.
+2. Pour rouler sur une spéciale en un clic : installer
+   [ACR Simple Special Generator](https://github.com/CaptainGrosCHEH/ACRSimpleSpecialGenerator) et mettre au moins une
+   spéciale dans le jeu avec lui, car le lancement direct se sert de ses outils.
+
+« Windows a protégé votre ordinateur » ? Le programme n'est pas signé (cela se paie) : *Informations complémentaires*, puis
+*Exécuter quand même*.
+
+**Désinstaller** : Paramètres de Windows > Applications > ACR Simple Launcher. Vos chronos sont gardés, sauf demande.
 
 Ensuite, le launcher prévient quand une nouvelle version est ici, et s'installe en un clic.
 
@@ -46,7 +52,10 @@ Ne mettez jamais votre `config.php` rempli ni votre dossier `donnees` sur GitHub
 
 | Fichier | Rôle |
 |---|---|
-| `Installer.cmd`, `installer.ps1` | installent le launcher pour ce compte Windows |
+| `ACR-Simple-Launcher-Installation.exe` | installe le launcher pour ce compte Windows |
+| `ACR Simple Launcher.exe`, `Desinstaller.exe` | l'ouvrent et le désinstallent |
+| `exe/` | leurs sources ; `construire.sh` les fabrique |
+| `installer.ps1` | la mise à jour en un clic |
 | `launcher.ps1`, `launcher.cs` | le programme, compilé au premier démarrage |
 | `web/` | sa fenêtre |
 | `voitures.json`, `speciales-jeu.json` | les voitures et les spéciales du jeu |

@@ -4,7 +4,7 @@ function Dire([string]$m) { if ($IsWindows) { (New-Object -ComObject WScript.She
 try {
     $donnees = if ($env:ACRSL_DONNEES) { $env:ACRSL_DONNEES } else { Join-Path $env:LOCALAPPDATA 'ACR Simple Launcher' }
     New-Item -ItemType Directory -Force $donnees | Out-Null
-    $instance = Join-Path $donnees 'instance.txt'
+    $instance = Join-Path $donnees 'instance.txt'; $arreter = Join-Path $donnees 'arreter'
     function Ouvrir([string]$page) {
         if ($env:ACRSL_TEST) { return }
         $edge = @((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe' -ErrorAction SilentlyContinue).'(default)', "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
@@ -22,9 +22,10 @@ try {
     }
     Add-Type -Path $dll
     $l = [AcrLauncher.Launcher]::new($PSScriptRoot, $donnees)
+    Remove-Item $arreter -Force -ErrorAction SilentlyContinue
     $l.Demarrer()
     [IO.File]::WriteAllText($instance, $l.Page)
-    try { Ouvrir $l.Page; while ($l.Vivant()) { Start-Sleep -Milliseconds 500 } }
+    try { Ouvrir $l.Page; while ($l.Vivant() -and -not (Test-Path $arreter)) { Start-Sleep -Milliseconds 500 } }
     finally { $l.Arreter(); Remove-Item $instance -Force -ErrorAction SilentlyContinue }
 }
 catch { Dire "Le launcher n'a pas pu démarrer.`n`n$($_.Exception.Message)"; exit 1 }
