@@ -219,6 +219,7 @@ const VUES = {
     api("journal").then((r) => (j.textContent = r.texte || "Rien pour l'instant."), () => {});
     return el("div", { className: "plein" }, tetes, el("section", {}, el("h2", {}, "Dossier du jeu"), el("div", { className: "barre", style: "flex-wrap:nowrap" }, d, el("button", { onclick: () => oser(async () => { await api("reglages/jeu", { dossier: d.value }); await relire(); v.message = "Dossier enregistré."; bandeau(); }) }, "Enregistrer"))),
       el("section", {}, el("h2", {}, "Jeu"), el("button", { disabled: v.etat.occupe || v.etat.ouvert, onclick: () => oser(() => api("jeu")) }, "Ouvrir le jeu normalement, par ses menus")),
+      el("section", {}, el("h2", {}, "Mise à jour du launcher"), el("p", { className: "doux petit", style: "margin-bottom:8px" }, `Vous avez la version ${v.etat.version}.`), el("button", { id: "chercher", onclick: () => oser(async () => { const r = await api("launcher/chercher", { bouton: true }); v.message = r.neuve ? "" : "Il n'y a pas de version plus récente. Si elle vient d'être publiée, réessayez dans 5 minutes."; }) }, "Chercher une mise à jour")),
       el("section", {}, el("h2", {}, "Journal"), j, el("button", { style: "margin-top:10px", onclick: () => navigator.clipboard.writeText(j.textContent) }, "Copier le journal")),
       el("p", { className: "doux petit" }, `ACR Simple Launcher ${v.etat.version}, projet non officiel. Le lancement direct utilise ACR Map Generator (icq4ever). Spéciales du jeu, livrées et résultats : d'après ACR Daily (Ngoc Khanh Nguyen, licence MIT).`));
   },
@@ -423,6 +424,6 @@ async function sonder() {
 }
 (async () => {
   try { v.etat = await api("etat"); await relire(); } catch (e) { v.message = "!" + e.message; dessiner(); }
-  bandeau();
+  bandeau(); api("launcher/chercher").then(sonder).then(bandeau, () => {});
   setInterval(async () => { if (v.parti) return; try { await sonder(); if (v.message.includes("s'est arrêté")) v.message = ""; } catch (e) { v.message = "!" + e.message; } bandeau(); }, 1500);
 })();

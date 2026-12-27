@@ -1,4 +1,4 @@
-﻿ACR SIMPLE LAUNCHER 0.13
+﻿ACR SIMPLE LAUNCHER 0.14
 Un launcher non officiel pour Assetto Corsa Rally : lancer une spéciale avec sa
 voiture, garder ses chronos, importer et exporter des mods, partager le tout avec
 ses copains sur votre propre site.
@@ -49,7 +49,8 @@ Vos statistiques sont dans « Chronos » ; en ligne, cliquez sur un pseudo.
 LA MISE À JOUR DU LAUNCHER
 Quand une version sort, un bandeau le dit. Rien ne se télécharge sans votre clic.
 Elle vient de github.com/CaptainGrosCHEH/ACRSimpleLauncher ; vos chronos et vos
-réglages ne bougent pas. Il la cherche au démarrage, puis toutes les six heures.
+réglages ne bougent pas. Il la cherche à chaque ouverture, puis toutes les
+heures ; dans Réglages, un bouton cherche tout de suite.
 
 EN LIGNE
 Collez l'adresse d'invitation du site de votre groupe, puis « Se connecter avec Steam » : la

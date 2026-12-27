@@ -1212,18 +1212,25 @@ namespace AcrLauncher
         {
             var echec = Path.Combine(F("maj"), "echec.txt");
             if (File.Exists(echec)) { _erreur = "La mise à jour du launcher a échoué, l'ancienne version est toujours là : " + File.ReadAllText(echec); File.Delete(echec); }
-            else if (_reglages["version"] != null && V(S(_reglages["version"])) < V(_version)) _avis = $"Le launcher est à jour : version {_version}.";
+            else if (_reglages["version"] != null && V(S(_reglages["version"])) < V(_version)) _avis = $"Mise à jour faite : vous avez maintenant la version {_version}.";
             if (S(_reglages["version"]) != _version) { _reglages["version"] = _version; Ecrire(F("reglages.json"), _reglages); }
         }
-        void Guetter()
+        readonly object _cherche = new object(); long _cherchee = -1000000;
+        /// Au démarrage, à chaque ouverture de la fenêtre, toutes les heures, et par le bouton des Réglages. Rend vrai si GitHub a répondu
+        bool ChercherVersion(int age)
         {
-            while (!_fin)
+            lock (_cherche)
             {
-                try { var b = Prendre("nouveautes.json", 100000); var n = b == null ? null : JsonNode.Parse(b) as JsonObject; _neuve = n != null && V(S(n["version"])) > V(_version) ? new JsonObject { ["version"] = S(n["version"]), ["quoi"] = S(n["quoi"]) } : null; }
-                catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException || e is IOException || e is JsonException || e is Refus) { }
-                for (int i = 0; i < 6 * 3600 && !_fin; i++) Thread.Sleep(1000);
+                if (Environment.TickCount64 - _cherchee < age) return true;
+                try
+                {
+                    var b = Prendre("nouveautes.json", 100000); if (b == null) return false; var n = JsonNode.Parse(b) as JsonObject;
+                    _neuve = n != null && V(S(n["version"])) > V(_version) ? new JsonObject { ["version"] = S(n["version"]), ["quoi"] = S(n["quoi"]) } : null; _cherchee = Environment.TickCount64; return true;
+                }
+                catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException || e is IOException || e is JsonException || e is Refus) { return false; }
             }
         }
+        void Guetter() { while (!_fin) { ChercherVersion(0); for (int i = 0; i < 3600 && !_fin; i++) Thread.Sleep(1000); } }
         static readonly string[] Pieces = { "launcher.ps1", "launcher.cs", "voitures.json", "speciales-jeu.json", "launcher.ico", "version.txt", "installer.ps1", "ACR Simple Launcher.exe", "Desinstaller.exe", "web/index.html", "web/app.js", "web/style.css" };
         void MettreLauncherAJour()
         {
@@ -1329,6 +1336,9 @@ namespace AcrLauncher
                 case "enligne/maversion": MaVersion((int)Nb(d["id"], 0), S(d["nom"])); return null;
                 case "enligne/ouvrir": Navigateur(new Uri(Adr(Site()), d["route"] != null ? "index.php?p=route&id=" + (int)Nb(d["route"], 0) : "").ToString()); return null;
                 case "journal": lock (_journal) return new JsonObject { ["texte"] = string.Join("\n", _journal) };
+                case "launcher/chercher":
+                    if (!ChercherVersion(d["bouton"]?.GetValue<bool>() == true ? 0 : 60000) && d["bouton"]?.GetValue<bool>() == true) throw new Refus("GitHub ne répond pas : vérifiez votre connexion, puis réessayez.");
+                    return new JsonObject { ["neuve"] = _neuve?.DeepClone() };
                 case "launcher/maj": MettreLauncherAJour(); return null;
                 case "quitter": _fin = true; return null;
             }
