@@ -731,7 +731,9 @@ namespace AcrLauncher
             {
                 var tout = a.Entries.Where(e => !e.FullName.EndsWith("/") && !e.FullName.EndsWith("\\")).Select(e => (E: e, N: e.FullName.Replace('\\', '/'))).ToList();
                 if (tout.Any(x => !NomSur(x.N))) throw new Refus("Zip refusé : il contient un nom de fichier anormal.");
-                if (tout.Any(x => x.N.Split('/').Length == 2 && x.N.EndsWith(".acrmg", StringComparison.OrdinalIgnoreCase))) return new JsonObject { ["genre"] = "rallye" };
+                if (tout.Any(x => x.N.Split('/').Length == 2 && x.N.EndsWith(".acrmg", StringComparison.OrdinalIgnoreCase))) {
+                    var (cle, fiche, dossiers) = LireRallye(a); var ici = Path.Combine(Projets(), cle); return new JsonObject { ["genre"] = "rallye", ["cle"] = cle, ["pret"] = fiche != null, ["deja"] = new JsonArray(dossiers.Where(x => Directory.Exists(Path.Combine(ici, x))).Select(x => (JsonNode)(NomDe(cle, x) ?? x.ToUpperInvariant())).ToArray()) };
+                }
                 return Poser(tout.Select(x => (x.N, x.E.Length, (Action<string>)(f => x.E.ExtractToFile(f, true)))).ToList(), nom);
             }
         }
@@ -892,15 +894,6 @@ namespace AcrLauncher
             try { using var _ = Process.Start(new ProcessStartInfo(f) { UseShellExecute = true, WorkingDirectory = a }); } catch (System.ComponentModel.Win32Exception) { throw new Refus("Windows n'a pas ouvert ACR Simple Special Generator."); }
         }
         void OuvrirMods() { var m = Mods() ?? throw new Refus("Assetto Corsa Rally est introuvable."); Directory.CreateDirectory(m); if (W) using (Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = true, ArgumentList = { m } })) { } }
-        void LancerOutil(string action, string zip)
-        {
-            var o = Outil() ?? throw new Refus("ACR Simple Special Generator n'est pas installé, ou date d'avant « Importer / Exporter » : relancez son Installer.cmd.");
-            if (_test != null) { File.WriteAllText(Path.Combine(_test, "outil"), action + "|" + zip); return; }
-            var i = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe")) { UseShellExecute = true };
-            foreach (var a in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-NoExit", "-File", o, "-Action", action }) i.ArgumentList.Add(a);
-            if (zip != null) { i.ArgumentList.Add("-Zip"); i.ArgumentList.Add(zip); }
-            using var _ = Process.Start(i);
-        }
 
         // ---------- en ligne : le site choisi par le pilote ----------
         // Le jeton est à lui seul, donné par le site après sa connexion Steam. Il ne part qu'à cette adresse, jamais ailleurs.
@@ -1090,11 +1083,11 @@ namespace AcrLauncher
         {
             if (Commande(new[] { "-File", LOutil(), "-Action", "Exporter", "-Rallye", cle, "-Donnees", "sans", "-Zip", f, "-Oui", "-SansOuvrir" }, new Dictionary<string, string>(), _ici, new StringBuilder()) != 0 || !File.Exists(f)) throw new Refus("L'export du rallye a échoué. Le journal, dans Réglages, en donne la raison.");
         }
-        void ImporterProjet(string cle, string f, string conflit = "remplacer")
+        void ImporterProjet(string cle, string f, string conflit = "remplacer", bool ouvrir = true)
         {
             if (Commande(new[] { "-File", LOutil(), "-Action", "Importer", "-Zip", f, "-Conflit", conflit, "-Oui", "-SansOuvrir" }, new Dictionary<string, string>(), _ici, new StringBuilder()) != 0) throw new Refus("L'import du rallye a échoué. Le journal, dans Réglages, en donne la raison.");
             var p = Path.Combine(Projets(), cle, cle + ".acrmg"); if (!File.Exists(p)) throw new Refus("Le rallye n'est pas arrivé dans le générateur.");
-            if (W) try { using var _ = Process.Start(new ProcessStartInfo(p) { UseShellExecute = true }); } catch (System.ComponentModel.Win32Exception) { }
+            if (W && ouvrir) try { using var _ = Process.Start(new ProcessStartInfo(p) { UseShellExecute = true }); } catch (System.ComponentModel.Win32Exception) { }
         }
         int Recevoir(int id, string cle, string f)   // rend la version reçue
         {
@@ -1110,6 +1103,173 @@ namespace AcrLauncher
                 } catch (InvalidDataException) { throw new Coupe("Le téléchargement est incomplet : recommencez."); }
                 return r.Headers.TryGetValues("X-Version", out var v) && int.TryParse(v.First(), out int n) ? n : 1;
             }
+        }
+        // ---------- exporter et importer, sans ouvrir le générateur ----------
+        // Prête à rouler : le tracé et la spéciale fabriquée (« Stage IR »), avec ses crédits et sa fiche d'installation. Aucun fichier du
+        // jeu : le mod se refait chez celui qui la reçoit, avec son propre jeu, par les scripts du générateur.
+        const string Fiche = "launcher.json", FicheGenre = "acr-simple-launcher/speciales";
+        static readonly HashSet<string> Interdites = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".exe", ".dll", ".com", ".scr", ".pif", ".bat", ".cmd", ".ps1", ".psm1", ".psd1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".lnk", ".url", ".msi", ".msp", ".reg", ".jar", ".cpl", ".inf", ".chm", ".pak", ".ucas", ".utoc" };
+        static bool Lien_(FileSystemInfo f) => f.Attributes.HasFlag(FileAttributes.ReparsePoint);
+        string FicheDe(string id) => new[] { Path.Combine(Specs(), id + ".json"), Path.Combine(RangeesS(), id, id + ".json") }.FirstOrDefault(File.Exists);
+        List<JsonObject> AExporter(JsonNode d)
+        {
+            var ids = (d["ids"] as JsonArray ?? new JsonArray()).Select(S).ToList(); var l = Installees().Where(x => ids.Contains(S(x["id"]))).ToList();
+            if (l.Count == 0 || l.Count != ids.Count) throw new Refus("Cette spéciale n'est plus là : la liste est relue.");
+            if (l.Select(x => S(x["projet"])).Distinct().Count() > 1) throw new Refus("Ces spéciales viennent de plusieurs rallyes : exportez-les un par un.");
+            var p = l.FirstOrDefault(x => x["perdue"].GetValue<bool>()); if (p != null || !CleSure.IsMatch(S(l[0]["projet"]) ?? "")) throw new Refus($"« {S((p ?? l[0])["nom"])} » n'est plus dans le dossier de ses rallyes : elle ne peut pas être exportée.");
+            return l;
+        }
+        static IEnumerable<FileInfo> SousFichiers(DirectoryInfo d) => d.EnumerateFileSystemInfos().Where(x => !Lien_(x)).SelectMany(x => x is DirectoryInfo s ? SousFichiers(s) : new[] { (FileInfo)x });
+        static bool Garde(FileInfo f) => !Interdites.Contains(f.Extension) && !f.Name.Contains(".bak") && !f.Name.EndsWith(".part") && !f.Name.EndsWith(".tmp") && !Regex.IsMatch(f.Name, @"\.pacenotes\..+\.json$");
+        JsonObject TailleExport(JsonNode d) => new JsonObject { ["octets"] = AExporter(d).Sum(x => SousFichiers(new DirectoryInfo(S(LireJson(FicheDe(S(x["id"])))["IrDir"]))).Sum(f => f.Length)) };
+        string SurLeBureau(string nom)
+        {
+            var b = _test != null ? _test : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory); if (string.IsNullOrEmpty(b) || !Directory.Exists(b)) b = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            nom = Regex.Replace(nom, "[\\\\/:*?\"<>|\\x00-\\x1f]+", " ").Trim(' ', '.'); if (nom.Length > 80) nom = nom.Substring(0, 80).Trim(); if (nom == "") nom = "Rallye";
+            for (int i = 1; ; i++) { var f = Path.Combine(b, nom + (i > 1 ? $" ({i})" : "") + ".zip"); if (!File.Exists(f)) return f; }
+        }
+        void MontrerFichier(string f) { if (W) using (Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{f}\"") { UseShellExecute = false })) { } }
+        static string Gros(long o) => o > 1e9 ? (o / 1e9).ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',') + " Go" : Math.Max(1, (long)Math.Round(o / 1e6)) + " Mo";
+        void ExporterZip(JsonNode d)
+        {
+            bool pret = S(d["genre"]) == "pret"; string cle, nom; List<JsonObject> l = null; List<string> garde = null;
+            if (d["ids"] is JsonArray)
+            {
+                l = AExporter(d); cle = S(l[0]["projet"]); garde = l.Select(x => S(x["ss"])).ToList(); var toutes = Installees().Where(x => S(x["projet"]) == cle).ToList();
+                nom = l.Count == 1 ? S(l[0]["nom"]) : S(l[0]["rallye"]); if (string.IsNullOrWhiteSpace(nom)) nom = cle;
+                if (!pret && l.Count == toutes.Count && l.Count > 1) garde = null;   // tout le rallye : celles pas encore installées aussi
+            }
+            else { cle = S(d["projet"]); nom = cle; if (pret || !CleSure.IsMatch(cle ?? "") || !File.Exists(Path.Combine(Projets(), cle, cle + ".acrmg"))) throw new Refus("Ce rallye n'est plus dans le générateur."); }
+            if (!pret) LOutil();
+            Tache(pret ? "Export : la spéciale prête à rouler…" : "Export du tracé…", () =>
+            {
+                var f = SurLeBureau(nom + (pret ? " - prêt à rouler" : " - tracé")); var t = f + ".part"; File.Delete(t);
+                try
+                {
+                    if (pret) Emballer(cle, l, t);
+                    else { var z = F("export.zip"); File.Delete(z); try { Exporter(cle, z); if (garde != null) Alleger(z, cle, DossiersDe(cle).Except(garde).ToHashSet()); File.Copy(z, t, true); } finally { File.Delete(z); } }
+                    File.Move(t, f);
+                }
+                finally { File.Delete(t); }
+                _avis = $"C'est prêt, sur votre bureau : {Path.GetFileName(f)} ({Gros(new FileInfo(f).Length)})."; MontrerFichier(f);
+            });
+        }
+        void Emballer(string cle, List<JsonObject> l, string f)
+        {
+            var projet = new DirectoryInfo(Path.Combine(Projets(), cle)); if (!File.Exists(Path.Combine(projet.FullName, cle + ".acrmg"))) throw new Refus("Le rallye de cette spéciale n'est plus sur ce PC.");
+            using var a = ZipFile.Open(f, ZipArchiveMode.Create); var fiches = new JsonArray();
+            void Mettre(string de, string nom) => a.CreateEntryFromFile(de, nom, CompressionLevel.Fastest);
+            void Ecrit(string nom, string texte) { using var s = new StreamWriter(a.CreateEntry(nom, CompressionLevel.Fastest).Open(), new UTF8Encoding(false)); s.Write(texte); }
+            foreach (var x in projet.EnumerateFiles().Where(x => !Lien_(x) && Garde(x) && !x.Name.StartsWith(".") && x.Name != Fiche && !Regex.IsMatch(x.Name, @"\.(kml|kmz|gpx|geojson)$", RegexOptions.IgnoreCase))) Mettre(x.FullName, $"{cle}/{x.Name}");
+            foreach (var s in l)
+            {
+                string id = S(s["id"]), ss = S(s["ss"]); _etape = $"Export : {S(s["nom"])}…";
+                var spec = (JsonObject)LireJson(FicheDe(id)); var ird = new DirectoryInfo(S(spec["IrDir"])); string ir = ird.Name, chez = $"{cle}/{ss}/stage_ir/{ir}"; if (!File.Exists(Path.Combine(ird.FullName, "stage.json"))) throw new Refus($"« {S(s["nom"])} » n'est plus fabriquée sur ce PC : réinstallez-la depuis le générateur.");
+                foreach (var e in new DirectoryInfo(Path.Combine(projet.FullName, ss)).EnumerateFileSystemInfos().Where(e => !Lien_(e) && e.Name != "build" && e.Name != "stage_ir" && !e.Name.StartsWith("_")))
+                    foreach (var x in e is DirectoryInfo sd ? SousFichiers(sd) : new[] { (FileInfo)e }) if (Garde(x)) Mettre(x.FullName, $"{cle}/{ss}/{Path.GetRelativePath(Path.Combine(projet.FullName, ss), x.FullName).Replace('\\', '/')}");
+                foreach (var x in SousFichiers(ird)) if (!Interdites.Contains(x.Extension)) Mettre(x.FullName, $"{chez}/{Path.GetRelativePath(ird.FullName, x.FullName).Replace('\\', '/')}");
+                // la fiche nomme des images par leur chemin sur ce PC : elles partent avec la spéciale
+                int n = 0; var fiche = (JsonObject)spec.DeepClone(); fiche.Remove("IrDir");
+                void Images(JsonObject o)
+                {
+                    foreach (var (k, v) in o.ToList())
+                        if (v is JsonObject so) Images(so);
+                        else if (S(v) is string c && Path.IsPathFullyQualified(c) && !c.StartsWith("/Game/"))
+                        {
+                            if (!File.Exists(c) || !Regex.IsMatch(c, @"\.(png|jpe?g)$", RegexOptions.IgnoreCase)) { o.Remove(k); continue; }
+                            var r = Path.GetRelativePath(ird.FullName, c).Replace('\\', '/');
+                            if (r.StartsWith("..") || Path.IsPathRooted(r)) { r = $"launcher/{++n}{Path.GetExtension(c).ToLowerInvariant()}"; Mettre(c, $"{chez}/{r}"); }
+                            o[k] = "{ir}/" + r;
+                        }
+                }
+                Images(fiche); if (fiche["Location"]?["Plate"] is JsonObject pl && pl["Png"] == null) ((JsonObject)fiche["Location"]).Remove("Plate");
+                var credits = new[] { Path.Combine(Path.GetDirectoryName(FicheDe(id)) == Specs() ? Dist() : Path.Combine(RangeesS(), id), $"{Prefixe}_s_{id}_P.CREDITS.md"), Path.Combine(ird.FullName, "CREDITS.md") }.FirstOrDefault(File.Exists);
+                fiches.Add(new JsonObject { ["dossier"] = ss, ["ir"] = ir, ["nom"] = S(s["nom"]), ["spec"] = fiche, ["credits"] = credits == null ? "" : File.ReadAllText(credits) });
+            }
+            Ecrit($"{cle}/{Fiche}", new JsonObject { ["genre"] = FicheGenre, ["version"] = 1, ["credit"] = "Made with ACR Map Generator, https://github.com/icq4ever/ACRMapGenerator", ["speciales"] = fiches }.ToJsonString());
+            Ecrit($"{cle}/LISEZ-MOI.txt", $"{string.Join(", ", l.Select(x => S(x["nom"])))}\r\n\r\nPour rouler : dans ACR Simple Launcher (https://github.com/{Depot}), onglet « Spéciales et mods »,\r\ndéposez ce zip sans le décompresser. Jeu hors ligne uniquement.\r\n\r\nMade with ACR Map Generator, https://github.com/icq4ever/ACRMapGenerator\r\nLes crédits des données sont dans le fichier CREDITS.md de chaque spéciale : gardez-le si vous la partagez.\r\n");
+        }
+        /// Un zip de rallye : ce qu'il contient, avant d'y toucher
+        (string Cle, JsonObject Fiche, List<string> Dossiers) LireRallye(ZipArchive a)
+        {
+            var noms = a.Entries.Select(e => e.FullName.Replace('\\', '/')).Where(n => !n.EndsWith("/")).ToList(); var cle = noms[0].Split('/')[0];
+            if (noms.Any(n => !NomSur(n) || n.Split('/')[0] != cle) || !CleSure.IsMatch(cle) || !noms.Contains($"{cle}/{cle}.acrmg")) throw new Refus("Ce zip n'est pas un rallye exporté par le launcher ou le générateur.");
+            if (noms.Any(n => Interdites.Contains(Path.GetExtension(n)))) throw new Refus("Zip refusé : il contient un programme.");
+            var e = a.GetEntry($"{cle}/{Fiche}"); JsonObject fiche = null;
+            if (e != null)
+            {
+                if (e.Length > 5000000) throw new Refus("Zip refusé : sa fiche est illisible."); try { using var r = new StreamReader(e.Open(), Encoding.UTF8); fiche = JsonNode.Parse(r.ReadToEnd()) as JsonObject; } catch (JsonException) { }
+                if (fiche == null || S(fiche["genre"]) != FicheGenre || !(fiche["speciales"] is JsonArray)) throw new Refus("Zip refusé : sa fiche est illisible."); if (Nb(fiche["version"], 0) > 1) throw new Refus("Ce zip vient d'une version plus récente du launcher : mettez le vôtre à jour.");
+            }
+            return (cle, fiche, noms.Select(n => n.Split('/')).Where(p => p.Length > 2 && !p[1].StartsWith("_")).Select(p => p[1]).Distinct().ToList());
+        }
+        /// Ce qu'il faut sur ce PC pour refaire le mod d'une spéciale reçue. Le générateur l'a préparé à sa première installation
+        void PretAFabriquer()
+        {
+            PasLance(); GenerateurFerme(); string jeu = Jeu() ?? throw new Refus("Assetto Corsa Rally est introuvable : indiquez son dossier dans les Réglages."), appli = Appli() ?? throw new Refus("Il faut ACR Map Generator sur ce PC : le launcher se sert de ses outils, sans l'ouvrir. Installez-le depuis « Installer le générateur », en haut."), w = Travail();
+            const string une = "Ce PC n'est pas encore préparé. Une seule fois : dans le générateur, créez une petite spéciale et installez-la dans le jeu. Ensuite, tout se fera d'ici.";
+            if (w == null || !File.Exists(Path.Combine(w, "bin", "bin", "retoc.exe")) || !File.Exists(Path.Combine(w, "acr", "legacy-vanilla", "acr", "Content", "Environments", "WalesS4HafrenSouth", "DataAssets", "DA_WalesS4HafrenSouthBakedData.uasset"))) throw new Refus(une);
+            var (f, outil) = Description(jeu, w, appli); if (f == null && outil) throw new Refus("Le jeu a changé depuis la dernière installation. Ouvrez le générateur et cliquez sur « Installer dans le jeu » sous une spéciale : il refera ce qui manque.");
+        }
+        /// La fiche reçue, refaite pour ce PC. Elle vient de quelqu'un d'autre et nourrit des scripts : rien d'inattendu n'y passe
+        static JsonObject FichePourIci(JsonObject recue, string ird, Func<string, bool> la)
+        {
+            var non = new Refus("Zip refusé : la fiche d'une spéciale est anormale."); var o = (JsonObject)recue.DeepClone(); var id = S(o["Id"]) ?? "";
+            if (!Regex.IsMatch(id, @"^AcrMg[A-Za-z0-9]{1,70}\z") || S(o["Level"]) != $"/Game/AcrMg/Stages/{id}/{id}" || !(o["Location"] is JsonObject loc) || !Regex.IsMatch(S(loc["Row"]) ?? "", @"^[A-Za-z][A-Za-z0-9]{0,80}\z")) throw non;
+            foreach (var k in new[] { "Stage", "IrDir", "SkySection" }) o.Remove(k); loc.Remove("TileArt"); (o["Menu"] as JsonObject)?.Remove("Art");
+            JsonNode Voir(string cle, JsonNode n)
+            {
+                if (n is JsonObject x) { var r = new JsonObject(); foreach (var (k, v) in x) { if (!Regex.IsMatch(k, @"^/?[A-Za-z][A-Za-z0-9_/]{0,200}\z")) throw non; r[k] = Voir(k, v); } return r; }
+                if (n is JsonArray y) return new JsonArray(y.Select(v => Voir(cle, v)).ToArray());
+                if (!(n is JsonValue j) || !j.TryGetValue<string>(out var s)) return n?.DeepClone();
+                if (cle == "Name" || cle == "Description" || cle == "StageName") { s = Regex.Replace(s, @"[\x00-\x09\x0b-\x1f]", " ").TrimStart('-', ' '); return s.Length > 5000 ? s.Substring(0, 5000) : s; }
+                if (s.StartsWith("{ir}/"))
+                {
+                    var r = s.Substring(5); var f = Path.Combine(ird, r.Replace('/', Path.DirectorySeparatorChar)); if (!NomSur(r) || !Regex.IsMatch(r, @"\.(png|jpe?g)\z", RegexOptions.IgnoreCase) || !la(r)) throw non; return f;
+                }
+                if (s.Length > 300 || !Regex.IsMatch(s, @"^(/Game/)?[A-Za-z0-9#+_.][A-Za-z0-9#+_.,;= /-]*\z|^\z") || s.Contains("..")) throw non;
+                return s;
+            }
+            o = (JsonObject)Voir("", o); o["IrDir"] = ird; return o;
+        }
+        string Recu(JsonNode d) { var n = S(d["fichier"]) ?? ""; var f = Path.Combine(F("reception"), n); if (n == "" || n != Path.GetFileName(n) || !n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || !File.Exists(f)) throw new Refus("Le zip n'est plus là : déposez-le à nouveau."); return f; }
+        void ImporterRallye(JsonNode d)
+        {
+            var f = Recu(d); string cle; JsonObject fiche; List<string> dossiers; long octets; HashSet<string> noms; using (var a = ZipFile.OpenRead(f)) { (cle, fiche, dossiers) = LireRallye(a); octets = a.Entries.Sum(e => e.Length); noms = a.Entries.Select(e => e.FullName.Replace('\\', '/')).ToHashSet(); }
+            LOutil(); GenerateurFerme(); var fiches = fiche == null ? new List<JsonObject>() : ((JsonArray)fiche["speciales"]).OfType<JsonObject>().ToList(); if (fiche != null) { PretAFabriquer(); if (fiches.Count == 0) throw new Refus("Ce zip ne contient aucune spéciale."); }
+            foreach (var x in fiches)
+            {
+                if (!dossiers.Contains(S(x["dossier"]) ?? "") || !NomSur(S(x["ir"]) ?? "") || S(x["ir"]).Contains('/') || !(x["spec"] is JsonObject)) throw new Refus("Zip refusé : sa fiche ne correspond pas à son contenu.");
+                var chez = $"{cle}/{S(x["dossier"])}/stage_ir/{S(x["ir"])}/"; if (!noms.Contains(chez + "stage.json")) throw new Refus($"Il manque des fichiers de « {S(x["nom"])} » dans ce zip."); FichePourIci((JsonObject)x["spec"], "/", r => noms.Contains(chez + r));   // avant de toucher à quoi que ce soit
+                var deja = FicheDe((S(x["spec"]["Id"]) ?? "?").ToLowerInvariant().Replace("/", "").Replace("\\", "").Replace("..", "")); var ailleurs = deja == null ? null : Projet(S(LireJson(deja)?["IrDir"]));
+                if (ailleurs != null && Directory.Exists(ailleurs) && !string.Equals(Path.GetFullPath(ailleurs), Path.GetFullPath(Path.Combine(Projets(), cle)), StringComparison.OrdinalIgnoreCase)) throw new Refus($"« {S(x["nom"])} » porte le même nom qu'une spéciale d'un autre de vos rallyes ({Path.GetFileName(ailleurs)}) : supprimez-la d'abord.");
+            }
+            try { var libre = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Projets()))).AvailableFreeSpace; if (octets * 1.05 > libre) throw new Refus($"Pas assez de place sur le disque : il faut {Gros(octets)}."); } catch (Exception e) when (e is ArgumentException || e is IOException) { }
+            Tache("Import : rangement du rallye…", () =>
+            {
+                try
+                {
+                    bool avait = Directory.Exists(Path.Combine(Projets(), cle));
+                    ImporterProjet(cle, f, avait ? "ajouter" : "remplacer", false); if (avait) GarderFabrique(cle);
+                    foreach (var x in new[] { Fiche, "LISEZ-MOI.txt" }) File.Delete(Path.Combine(Projets(), cle, x));
+                    if (fiche == null) { _avis = "Le tracé est rangé avec vos rallyes. Il n'y a que lui dans ce zip : pour rouler dessus, ouvrez-le dans le générateur et cliquez sur « Installer dans le jeu »."; return; }
+                    string b = Path.Combine(Appli(), "_internal", "builder"), attente = Path.Combine(Travail(), "acr", "install", "pending"); Directory.CreateDirectory(attente); Directory.CreateDirectory(Specs()); int n = 0;
+                    foreach (var x in fiches)
+                    {
+                        _etape = $"Import : préparation de « {S(x["nom"])} »{(fiches.Count > 1 ? $" ({n + 1} sur {fiches.Count})" : "")}. Quelques minutes, gardez cette fenêtre ouverte…";
+                        var ird = Path.Combine(Projets(), cle, S(x["dossier"]), "stage_ir", S(x["ir"])); if (!File.Exists(Path.Combine(ird, "stage.json"))) throw new Refus($"Il manque des fichiers de « {S(x["nom"])} » dans ce zip.");
+                        var spec = FichePourIci((JsonObject)x["spec"], ird, r => File.Exists(Path.Combine(ird, r.Replace('/', Path.DirectorySeparatorChar)))); var id = S(spec["Id"]).ToLowerInvariant(); var s = Path.Combine(attente, id + ".json"); Ecrire(s, spec);
+                        var args = new List<string> { "-File", Path.Combine(b, "mods", "additive", "build.ps1"), "-Stages", s, "-Prefix", Prefixe, "-SkipRegistry" }; if (n++ > 0) args.Add("-SkipToolBuild");
+                        if (Commande(args.ToArray(), Milieu(Jeu(), Travail(), Appli()), b, new StringBuilder()) != 0 || !File.Exists(Conteneur(Dist(), id))) throw new Refus($"« {S(x["nom"])} » n'a pas pu être préparée. Le journal, dans Réglages, en donne la raison.");
+                        File.Move(s, Path.Combine(Specs(), id + ".json"), true); File.Delete(Path.Combine(Contenus(), id + ".json"));   // sans relevé, le générateur compare les dates
+                        if (!string.IsNullOrWhiteSpace(S(x["credits"]))) File.WriteAllText(Path.Combine(Dist(), $"{Prefixe}_s_{id}_P.CREDITS.md"), S(x["credits"]));
+                        var range = Path.Combine(RangeesS(), id); if (Directory.Exists(range)) Directory.Delete(range, true);
+                    }
+                    _etape = "Import : ajout au menu du jeu…"; PoserDansLeJeu(Installables());
+                    _avis = fiches.Count == 1 ? $"« {S(fiches[0]["nom"])} » est prête : choisissez-la dans « Rouler »." : $"{fiches.Count} spéciales sont prêtes : choisissez-les dans « Rouler ».";
+                }
+                finally { File.Delete(f); }
+            });
         }
         JsonNode Voulu(int id) { var r = EnLigne(x => Nb(x["id"], 0) == id); if (r == null) { Actualiser(); r = EnLigne(x => Nb(x["id"], 0) == id); } if (r == null || !Regex.IsMatch(S(r["cle"]) ?? "", "^[a-z0-9][a-z0-9_]{0,79}$")) throw new Refus("Ce rallye n'est plus en ligne."); return r; }
         void Telecharger(int id, bool remplacer)
@@ -1350,7 +1510,10 @@ namespace AcrLauncher
                 case "speciales/supprimer": Ranger(null, d["ids"] as JsonArray, true); return null;
                 case "generateur/ouvrir": OuvrirGenerateur(); return null;
                 case "projet/ouvrir": OuvrirProjet(S(d["projet"])); return null;
-                case "outil/exporter": LancerOutil("Exporter", null); return null;
+                case "export/taille": return TailleExport(d);
+                case "export/creer": ExporterZip(d); return null;
+                case "rallye/importer": ImporterRallye(d); return null;
+                case "rallye/oublier": File.Delete(Recu(d)); return null;
                 case "reglages/jeu": { var j = (S(d["dossier"]) ?? "").Trim().Trim('"'); if (!EstJeu(j)) throw new Refus("Ce dossier n'est pas celui du jeu : il doit contenir acr\\Content\\Paks."); _reglages["jeu"] = j; _jeu = null; Ecrire(F("reglages.json"), _reglages); return null; }
                 case "enligne/site": ReglerSite(S(d["adresse"])); return null;
                 case "enligne/steam": Relier(); return null;
@@ -1414,7 +1577,7 @@ namespace AcrLauncher
             foreach (var v in Directory.GetFiles(d)) try { if (File.GetLastWriteTimeUtc(v) < DateTime.UtcNow.AddHours(-12)) File.Delete(v); } catch { }
             var f = Path.Combine(d, nom); using (var s = File.Create(f)) q.InputStream.CopyTo(s);
             JsonObject o; try { var aussi = Path.GetExtension(f).ToLowerInvariant(); o = aussi == ".7z" || aussi == ".rar" ? ImporterArchive(f, Path.GetFileNameWithoutExtension(nom)) : Importer(f, Path.GetFileNameWithoutExtension(nom)); } catch { File.Delete(f); throw; }
-            if (S(o["genre"]) == "rallye") LancerOutil("Importer", f); else File.Delete(f);   // l'outil du générateur lit le zip dans sa fenêtre
+            if (S(o["genre"]) == "rallye") o["fichier"] = Path.GetFileName(f); else File.Delete(f);   // un rallye : la page confirme, puis rallye/importer
             return o;
         }
         void Envoyer(HttpListenerRequest q, HttpListenerResponse r)

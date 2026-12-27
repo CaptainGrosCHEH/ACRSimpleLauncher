@@ -36,6 +36,7 @@ Ensuite, le launcher prévient quand une nouvelle version est ici, et s'installe
 - **Mes rallyes** : plusieurs spéciales à la suite, les temps s'additionnent.
 - **En ligne** : partager un rallye entier ou seulement quelques spéciales, recevoir leurs mises à jour, se classer par spéciale et par voiture. Seul son auteur
   peut modifier un rallye.
+- **Exporter, importer** : une spéciale ou un rallye en zip, prêt à rouler, sans ouvrir le générateur ni passer par le site.
 - **Spéciales et mods** : ajouter, retirer du jeu, supprimer ; profils de mods, livrées.
 - **Réglages** : affichage du jeu, sauvegardes, commandes, test du volant.
 
