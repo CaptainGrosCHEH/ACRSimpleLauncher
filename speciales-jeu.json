@@ -1,0 +1,466 @@
+[
+{
+"row": "AlsaceS2MunsterFullReverse",
+"nom": "Vallée de Munster Descente",
+"rallye": "Alsace",
+"speciale": "Vallée de Munster",
+"km": 10.0,
+"sol": "Asphalte"
+},
+{
+"row": "AlsaceS2MunsterFullForward",
+"nom": "Vallée de Munster Montée",
+"rallye": "Alsace",
+"speciale": "Vallée de Munster",
+"km": 10.0,
+"sol": "Asphalte"
+},
+{
+"row": "AlsaceS2MunsterShort1Reverse",
+"nom": "Forêt de Munster",
+"rallye": "Alsace",
+"speciale": "Vallée de Munster",
+"km": 6.0,
+"sol": "Asphalte"
+},
+{
+"row": "AlsaceS2MunsterShort1Forward",
+"nom": "Luttenbach près Munster",
+"rallye": "Alsace",
+"speciale": "Vallée de Munster",
+"km": 7.0,
+"sol": "Asphalte"
+},
+{
+"row": "AlsaceS2MunsterShort2Reverse",
+"nom": "Col du petit Ballon",
+"rallye": "Alsace",
+"speciale": "Vallée de Munster",
+"km": 5.0,
+"sol": "Asphalte"
+},
+{
+"row": "AlsaceS2MunsterShort2Forward",
+"nom": "Sommet de Munster",
+"rallye": "Alsace",
+"speciale": "Vallée de Munster",
+"km": 5.0,
+"sol": "Asphalte"
+},
+{
+"row": "AlsaceS4SaverneFullReverse",
+"nom": "Steigenbach",
+"rallye": "Alsace",
+"speciale": "Saverne",
+"km": 8.0,
+"sol": "Asphalte"
+},
+{
+"row": "AlsaceS4SaverneFullForward",
+"nom": "Forêt de Saverne",
+"rallye": "Alsace",
+"speciale": "Saverne",
+"km": 9.0,
+"sol": "Asphalte"
+},
+{
+"row": "AlsaceS4SaverneShort1Forward",
+"nom": "Obersteigen",
+"rallye": "Alsace",
+"speciale": "Saverne",
+"km": 4.0,
+"sol": "Asphalte"
+},
+{
+"row": "AlsaceS4SaverneShort1Reverse",
+"nom": "La traversée de La Mossig",
+"rallye": "Alsace",
+"speciale": "Saverne",
+"km": 4.0,
+"sol": "Asphalte"
+},
+{
+"row": "GreeceS3ElatiaFullForward",
+"nom": "Elatia - Zeli",
+"rallye": "Grèce",
+"speciale": "Elatia",
+"km": 11.0,
+"sol": "Terre 85 / Asphalte 15"
+},
+{
+"row": "GreeceS3ElatiaFullReverse",
+"nom": "Zeli - Elatia",
+"rallye": "Grèce",
+"speciale": "Elatia",
+"km": 11.0,
+"sol": "Terre 85 / Asphalte 15"
+},
+{
+"row": "GreeceS3ElatiaCut1Forward",
+"nom": "Elatia",
+"rallye": "Grèce",
+"speciale": "Elatia",
+"km": 4.0,
+"sol": "Terre"
+},
+{
+"row": "GreeceS3ElatiaCut1Reverse",
+"nom": "Elatia Reverse",
+"rallye": "Grèce",
+"speciale": "Elatia",
+"km": 6.0,
+"sol": "Terre"
+},
+{
+"row": "GreeceS3ElatiaCut2Forward",
+"nom": "Zeli",
+"rallye": "Grèce",
+"speciale": "Elatia",
+"km": 5.0,
+"sol": "Terre 65 / Asphalte 35"
+},
+{
+"row": "GreeceS3ElatiaCut2Reverse",
+"nom": "Zeli Reverse",
+"rallye": "Grèce",
+"speciale": "Elatia",
+"km": 5.0,
+"sol": "Terre 65 / Asphalte 35"
+},
+{
+"row": "GreeceS4LoutrakiFullForward",
+"nom": "Loutraki - Aghii Theodori",
+"rallye": "Grèce",
+"speciale": "Loutraki",
+"km": 10.0,
+"sol": "Terre"
+},
+{
+"row": "GreeceS4LoutrakiFullReverse",
+"nom": "Aghii Theodori - Loutraki",
+"rallye": "Grèce",
+"speciale": "Loutraki",
+"km": 10.0,
+"sol": "Terre"
+},
+{
+"row": "GreeceS4LoutrakiCut1Forward",
+"nom": "New Loutraki",
+"rallye": "Grèce",
+"speciale": "Loutraki",
+"km": 4.0,
+"sol": "Terre"
+},
+{
+"row": "GreeceS4LoutrakiCut1Reverse",
+"nom": "New Loutraki Reverse",
+"rallye": "Grèce",
+"speciale": "Loutraki",
+"km": 4.0,
+"sol": "Terre"
+},
+{
+"row": "GreeceS4LoutrakiCut2Forward",
+"nom": "Aghii Theodori",
+"rallye": "Grèce",
+"speciale": "Loutraki",
+"km": 5.0,
+"sol": "Terre"
+},
+{
+"row": "GreeceS4LoutrakiCut2Reverse",
+"nom": "Aghii Theodori Reverse",
+"rallye": "Grèce",
+"speciale": "Loutraki",
+"km": 5.0,
+"sol": "Terre"
+},
+{
+"row": "MonteCarloS1BolleneFullForward",
+"nom": "La Bollène-Vésubie - Peïra Cava",
+"rallye": "Monte-Carlo",
+"speciale": "Col de Turini",
+"km": 18.0,
+"sol": "Asphalte"
+},
+{
+"row": "MonteCarloS1BolleneFullReverse",
+"nom": "Peïra Cava - La Bollène-Vésubie",
+"rallye": "Monte-Carlo",
+"speciale": "Col de Turini",
+"km": 18.0,
+"sol": "Asphalte"
+},
+{
+"row": "MonteCarloS1BolleneCut1Forward",
+"nom": "La Bollène-Vésubie - Turini",
+"rallye": "Monte-Carlo",
+"speciale": "Col de Turini",
+"km": 11.0,
+"sol": "Asphalte"
+},
+{
+"row": "MonteCarloS1BolleneCut1Reverse",
+"nom": "Turini - La Bollène-Vésubie",
+"rallye": "Monte-Carlo",
+"speciale": "Col de Turini",
+"km": 11.0,
+"sol": "Asphalte"
+},
+{
+"row": "MonteCarloS1BolleneCut2Forward",
+"nom": "Turini - Peïra Cava",
+"rallye": "Monte-Carlo",
+"speciale": "Col de Turini",
+"km": 6.0,
+"sol": "Asphalte"
+},
+{
+"row": "MonteCarloS1BolleneCut2Reverse",
+"nom": "Peïra Cava - Turini",
+"rallye": "Monte-Carlo",
+"speciale": "Col de Turini",
+"km": 6.0,
+"sol": "Asphalte"
+},
+{
+"row": "MonteCarloS1BolleneCut3Forward",
+"nom": "Pra d'Alart",
+"rallye": "Monte-Carlo",
+"speciale": "Col de Turini",
+"km": 5.0,
+"sol": "Asphalte"
+},
+{
+"row": "MonteCarloS1BolleneCut3Reverse",
+"nom": "Sommet de Turini",
+"rallye": "Monte-Carlo",
+"speciale": "Col de Turini",
+"km": 5.0,
+"sol": "Asphalte"
+},
+{
+"row": "MonteCarloS2SisteronFullForward",
+"nom": "Sisteron - St. Geniez",
+"rallye": "Monte-Carlo",
+"speciale": "Sisteron",
+"km": 13.0,
+"sol": "Asphalte"
+},
+{
+"row": "MonteCarloS2SisteronFullReverse",
+"nom": "St. Geniez - Sisteron",
+"rallye": "Monte-Carlo",
+"speciale": "Sisteron",
+"km": 13.0,
+"sol": "Asphalte"
+},
+{
+"row": "MonteCarloS2SisteronCut1Forward",
+"nom": "Sisteron - Mézien",
+"rallye": "Monte-Carlo",
+"speciale": "Sisteron",
+"km": 7.0,
+"sol": "Asphalte"
+},
+{
+"row": "MonteCarloS2SisteronCut1Reverse",
+"nom": "Mézien - Sisteron",
+"rallye": "Monte-Carlo",
+"speciale": "Sisteron",
+"km": 7.0,
+"sol": "Asphalte"
+},
+{
+"row": "MonteCarloS2SisteronCut2Forward",
+"nom": "Mézien - St. Geniez",
+"rallye": "Monte-Carlo",
+"speciale": "Sisteron",
+"km": 5.0,
+"sol": "Asphalte"
+},
+{
+"row": "MonteCarloS2SisteronCut2Reverse",
+"nom": "St. Geniez - Mézien",
+"rallye": "Monte-Carlo",
+"speciale": "Sisteron",
+"km": 5.0,
+"sol": "Asphalte"
+},
+{
+"row": "WelesS3HafrenNorthFullForward",
+"nom": "Cwmbiga - Afon Biga",
+"rallye": "Pays de Galles",
+"speciale": "Hafren North",
+"km": 11.0,
+"sol": "Terre"
+},
+{
+"row": "WelesS3HafrenNorthFullReverse",
+"nom": "Afon Biga - Cwmbiga",
+"rallye": "Pays de Galles",
+"speciale": "Hafren North",
+"km": 11.0,
+"sol": "Terre"
+},
+{
+"row": "WelesS3HafrenNorthCut1Forward",
+"nom": "Cwmbiga - Fedw Fain",
+"rallye": "Pays de Galles",
+"speciale": "Hafren North",
+"km": 6.0,
+"sol": "Terre"
+},
+{
+"row": "WelesS3HafrenNorthCut1Reverse",
+"nom": "Fedw Fain - Cwmbiga",
+"rallye": "Pays de Galles",
+"speciale": "Hafren North",
+"km": 6.0,
+"sol": "Terre"
+},
+{
+"row": "WelesS3HafrenNorthCut2Forward",
+"nom": "Banc Gwyn - Afon Biga",
+"rallye": "Pays de Galles",
+"speciale": "Hafren North",
+"km": 5.0,
+"sol": "Terre"
+},
+{
+"row": "WelesS3HafrenNorthCut2Reverse",
+"nom": "Afon Biga - Banc Gwyn",
+"rallye": "Pays de Galles",
+"speciale": "Hafren North",
+"km": 5.0,
+"sol": "Terre"
+},
+{
+"row": "WelesS4HafrenSouthFullForward",
+"nom": "Afon Bidno - Severn",
+"rallye": "Pays de Galles",
+"speciale": "Hafren South",
+"km": 4.0,
+"sol": "Terre"
+},
+{
+"row": "WelesS4HafrenSouthFullReverse",
+"nom": "Severn - Afon Bidno",
+"rallye": "Pays de Galles",
+"speciale": "Hafren South",
+"km": 4.0,
+"sol": "Terre"
+},
+{
+"row": "SwedenS1VargasenFullForward",
+"nom": "Vargåsvägen",
+"rallye": "Suède",
+"speciale": "Vargåsen",
+"km": 19.0,
+"sol": "Neige"
+},
+{
+"row": "SwedenS1VargasenFullReverse",
+"nom": "Ransbysätter",
+"rallye": "Suède",
+"speciale": "Vargåsen",
+"km": 19.0,
+"sol": "Neige"
+},
+{
+"row": "SwedenS1VargasenCut1Forward",
+"nom": "Vargåsvägen East",
+"rallye": "Suède",
+"speciale": "Vargåsen",
+"km": 12.0,
+"sol": "Neige"
+},
+{
+"row": "SwedenS1VargasenCut1Reverse",
+"nom": "Ransbysätter East",
+"rallye": "Suède",
+"speciale": "Vargåsen",
+"km": 12.0,
+"sol": "Neige"
+},
+{
+"row": "SwedenS1VargasenCut2Forward",
+"nom": "Vargåsvägen West",
+"rallye": "Suède",
+"speciale": "Vargåsen",
+"km": 12.0,
+"sol": "Neige"
+},
+{
+"row": "SwedenS1VargasenCut2Reverse",
+"nom": "Ransbysätter West",
+"rallye": "Suède",
+"speciale": "Vargåsen",
+"km": 12.0,
+"sol": "Neige"
+},
+{
+"row": "SwedenS1VargasenCut3Forward",
+"nom": "Vargåsvägen South",
+"rallye": "Suède",
+"speciale": "Vargåsen",
+"km": 11.0,
+"sol": "Neige"
+},
+{
+"row": "SwedenS1VargasenCut3Reverse",
+"nom": "Ransbysätter South",
+"rallye": "Suède",
+"speciale": "Vargåsen",
+"km": 11.0,
+"sol": "Neige"
+},
+{
+"row": "SwedenS3FredriksbergFullForward",
+"nom": "Yxtjärnshöjden",
+"rallye": "Suède",
+"speciale": "Fredriksberg",
+"km": 12.0,
+"sol": "Neige"
+},
+{
+"row": "SwedenS3FredriksbergFullReverse",
+"nom": "Gravendal",
+"rallye": "Suède",
+"speciale": "Fredriksberg",
+"km": 12.0,
+"sol": "Neige"
+},
+{
+"row": "SwedenS3FredriksbergCut1Forward",
+"nom": "Yxtjärnshöjden West",
+"rallye": "Suède",
+"speciale": "Fredriksberg",
+"km": 7.0,
+"sol": "Neige"
+},
+{
+"row": "SwedenS3FredriksbergCu1Reverse",
+"nom": "Gravendal West",
+"rallye": "Suède",
+"speciale": "Fredriksberg",
+"km": 7.0,
+"sol": "Neige"
+},
+{
+"row": "SwedenS3FredriksbergCut2Forward",
+"nom": "Yxtjärnshöjden East",
+"rallye": "Suède",
+"speciale": "Fredriksberg",
+"km": 6.0,
+"sol": "Neige"
+},
+{
+"row": "SwedenS3FredriksbergCut2Reverse",
+"nom": "Gravendal East",
+"rallye": "Suède",
+"speciale": "Fredriksberg",
+"km": 6.0,
+"sol": "Neige"
+}
+]

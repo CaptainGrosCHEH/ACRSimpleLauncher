@@ -1,0 +1,182 @@
+[
+ {
+  "id": "AlfaRomeoGTA1300",
+  "make": "Alfa Romeo",
+  "name": "GTA 1300 Junior",
+  "year": 1972,
+  "hp": 163,
+  "drive": "rear",
+  "group": "historic"
+ },
+ {
+  "id": "AlpineA110",
+  "make": "Alpine",
+  "name": "A110 1.8",
+  "year": 1973,
+  "hp": 185,
+  "drive": "rear",
+  "group": "historic"
+ },
+ {
+  "id": "AudiQuattroGr4",
+  "make": "Audi",
+  "name": "Quattro Gr.4",
+  "year": 1981,
+  "hp": 320,
+  "drive": "four",
+  "group": "historic"
+ },
+ {
+  "id": "CitroenXsaraWRC",
+  "make": "Citroën",
+  "name": "Xsara WRC",
+  "year": 2003,
+  "hp": 310,
+  "drive": "four",
+  "group": "wrc"
+ },
+ {
+  "id": "Fiat124Abarth",
+  "make": "Fiat",
+  "name": "124 Abarth Rally 16V",
+  "year": 1974,
+  "hp": 200,
+  "drive": "rear",
+  "group": "historic"
+ },
+ {
+  "id": "Fiat131Abarth",
+  "make": "Fiat",
+  "name": "131 Abarth",
+  "year": 1976,
+  "hp": 245,
+  "drive": "rear",
+  "group": "historic"
+ },
+ {
+  "id": "HyundaiI20NRally2",
+  "make": "Hyundai",
+  "name": "i20 Rally2",
+  "year": 2021,
+  "hp": 290,
+  "drive": "four",
+  "group": "rally2"
+ },
+ {
+  "id": "LanciaFulviaHF",
+  "make": "Lancia",
+  "name": "Fulvia Coupé HF",
+  "year": 1970,
+  "hp": 165,
+  "drive": "front",
+  "group": "historic"
+ },
+ {
+  "id": "LanciaStratosHF",
+  "make": "Lancia",
+  "name": "Stratos HF",
+  "year": 1976,
+  "hp": 250,
+  "drive": "rear",
+  "group": "historic"
+ },
+ {
+  "id": "LanciaRally037Evo2",
+  "make": "Lancia",
+  "name": "Rally 037 Evoluzione 2",
+  "year": 1984,
+  "hp": 325,
+  "drive": "rear",
+  "group": "groupB"
+ },
+ {
+  "id": "LanciaDeltaS4",
+  "make": "Lancia",
+  "name": "Delta S4",
+  "year": 1986,
+  "hp": 450,
+  "drive": "four",
+  "group": "groupB"
+ },
+ {
+  "id": "LanciaDeltaIntegraleEvo",
+  "make": "Lancia",
+  "name": "Delta Integrale Evoluzione",
+  "year": 1992,
+  "hp": 365,
+  "drive": "four",
+  "group": "groupA"
+ },
+ {
+  "id": "LanciaDeltaS4Evo2",
+  "make": "Lancia",
+  "name": "Delta S4 Evo2 Italtecnica",
+  "year": 2021,
+  "hp": 700,
+  "drive": "four",
+  "group": "groupB"
+ },
+ {
+  "id": "MiniCooperS1275",
+  "make": "Mini",
+  "name": "Cooper S",
+  "year": 1964,
+  "hp": 115,
+  "drive": "front",
+  "group": "historic"
+ },
+ {
+  "id": "Peugeot306IIMaxiKitCar",
+  "make": "Peugeot",
+  "name": "306 II Maxi",
+  "year": 1997,
+  "hp": 300,
+  "drive": "front",
+  "group": "kitCar"
+ },
+ {
+  "id": "Peugeot206",
+  "make": "Peugeot",
+  "name": "206 WRC",
+  "year": 1999,
+  "hp": 300,
+  "drive": "four",
+  "group": "wrc"
+ },
+ {
+  "id": "Peugeot208Rally4",
+  "make": "Peugeot",
+  "name": "208 Rally4",
+  "year": 2020,
+  "hp": 208,
+  "drive": "front",
+  "group": "rally2"
+ },
+ {
+  "id": "SkodaFabiaRSRally2",
+  "make": "Škoda",
+  "name": "Fabia RS Rally2",
+  "year": 2022,
+  "hp": 289,
+  "drive": "four",
+  "group": "rally2"
+ },
+ {
+  "id": "SubaruImprezaS3",
+  "make": "Subaru",
+  "name": "Impreza S3",
+  "year": 1993,
+  "hp": 300,
+  "drive": "four",
+  "group": "groupA"
+ },
+ {
+  "id": "VWPoloGTIR5",
+  "make": "Volkswagen",
+  "name": "Polo GTI R5",
+  "year": 2018,
+  "hp": 272,
+  "drive": "four",
+  "group": "rally2"
+ }
+]

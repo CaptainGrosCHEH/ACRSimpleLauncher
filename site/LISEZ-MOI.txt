@@ -1,0 +1,41 @@
+﻿LE SITE D'ACR SIMPLE LAUNCHER
+Les rallyes et les chronos de votre groupe, chez votre hébergeur.
+
+IL FAUT
+PHP 7.4 ou plus récent (avec zip, mbstring, pdo_sqlite, et gd pour les photos) et une
+adresse en https://. Pour la connexion Steam, l'hébergeur doit laisser PHP contacter
+steamcommunity.com : c'est la seule façon d'entrer.
+Pas besoin de MySQL. Certains hébergements gratuits bloquent tout ce qui n'est pas
+un navigateur : le launcher n'y marcherait pas.
+
+INSTALLER
+1. Ouvrez config.php avec le Bloc-notes et mettez un code d'invitation :
+       'invitation' => 'un-code-a-vous',
+2. Envoyez tous les fichiers dans un dossier de votre site, par FTP. N'oubliez pas
+   les fichiers .htaccess, parfois cachés.
+3. Ouvrez l'adresse dans votre navigateur. S'il manque quelque chose, c'est écrit.
+4. Connectez-vous TOUT DE SUITE avec Steam : le premier compte est l'administrateur.
+5. Envoyez à vos copains l'adresse d'invitation, affichée dans votre compte.
+
+STEAM
+On n'entre qu'avec Steam. Le site n'en reçoit que l'identifiant et le nom public,
+jamais le mot de passe. Un compte d'avant, avec mot de passe, se reprend une fois :
+entrez avec Steam, puis votre pseudo, « J'avais un compte avec mot de passe ».
+
+AU QUOTIDIEN
+La page d'une spéciale : son auteur y met un mot et une photo (« Modifier cette page »,
+en bas), les autres lui donnent une note. L'administrateur peut aussi la corriger.
+Cliquez sur votre pseudo, en haut : pour vous, administrateur, les temps signalés et la liste des
+pilotes. Un pilote suspendu disparaît des classements ; il peut être réactivé.
+Sauvegarde : copiez le dossier « donnees » (et la base, si vous prenez MySQL).
+Mise à jour : remplacez tout sauf config.php et « donnees ».
+
+BON À SAVOIR
+Le site refuse les temps impossibles, mais un tricheur doué passera : gardez-le
+entre gens de confiance. Deux copains qui génèrent le même rallye partagent un
+classement si leurs routes sont les mêmes à quelques centimètres près ; sinon le
+site ouvre une autre version de la spéciale.
+Un rallye n'est modifiable que par son auteur, et son nom lui reste réservé même s'il
+le retire.
+Vous êtes responsable de ce qui est gardé : identifiant Steam, pseudo,
+chronos, rallyes. Chacun peut tout effacer depuis son compte.
