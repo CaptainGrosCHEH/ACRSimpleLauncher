@@ -34,7 +34,7 @@ Ensuite, le launcher prévient quand une nouvelle version est ici, et s'installe
 - **Rouler** : ouvrir le jeu directement sur une spéciale du générateur ou du jeu, avec la voiture, la météo et l'heure.
 - **Chronos** : le temps s'inscrit à l'arrivée, avec les secteurs, la comparaison avec son record et les statistiques.
 - **Mes rallyes** : plusieurs spéciales à la suite, les temps s'additionnent.
-- **En ligne** : partager ses rallyes, recevoir leurs mises à jour, se classer par spéciale et par voiture. Seul son auteur
+- **En ligne** : partager un rallye entier ou seulement quelques spéciales, recevoir leurs mises à jour, se classer par spéciale et par voiture. Seul son auteur
   peut modifier un rallye.
 - **Spéciales et mods** : ajouter, retirer du jeu, supprimer ; profils de mods, livrées.
 - **Réglages** : affichage du jeu, sauvegardes, commandes, test du volant.

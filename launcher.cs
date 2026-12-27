@@ -1026,7 +1026,28 @@ namespace AcrLauncher
         {
             Actualiser(); JsonArray l; lock (_verrou) l = (JsonArray)_liste.DeepClone();
             foreach (var r in l) r["situation"] = Situation(r);
-            return new JsonObject { ["rallyes"] = l };
+            // les rallyes de ce PC, spéciale par spéciale, et ce qui était coché au dernier envoi (rien : tout)
+            var miens = new JsonObject(); var jeu = Speciales().Where(x => S(x["projet"]) != null).ToList();
+            foreach (var cle in jeu.Select(x => S(x["projet"])).Distinct())
+            {
+                var ici = jeu.Where(x => S(x["projet"]) == cle).GroupBy(x => DossierDe(x)).ToDictionary(g => g.Key ?? "", g => g.First());
+                miens[cle] = new JsonObject { ["choix"] = Suivi(cle)?["speciales"]?.DeepClone(), ["speciales"] = new JsonArray(DossiersDe(cle).Select(x => (JsonNode)new JsonObject { ["dossier"] = x, ["nom"] = (ici.TryGetValue(x, out var s) ? S(s["nom"]) : NomDe(cle, x)) ?? x.ToUpperInvariant(), ["jeu"] = s != null }).ToArray()) };
+            }
+            return new JsonObject { ["rallyes"] = l, ["miens"] = miens };
+        }
+        static string DossierDe(JsonNode s) { var ir = S(s["ir"]); return ir == null ? null : Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(ir.TrimEnd('\\', '/')))); }
+        /// Les spéciales d'un rallye du générateur : une par dossier, installée dans le jeu ou non
+        List<string> DossiersDe(string cle)
+        {
+            var p = Path.Combine(Projets(), cle); if (!Directory.Exists(p)) return new List<string>();
+            return Directory.GetDirectories(p).Select(Path.GetFileName).Where(n => !n.StartsWith("_") && (File.Exists(Path.Combine(p, n, n + ".toml")) || File.Exists(Path.Combine(p, n, n + ".route.geojson")))).OrderBy(n => n.Length).ThenBy(n => n, StringComparer.Ordinal).ToList();
+        }
+        string NomDe(string cle, string d) { try { var m = Regex.Match(File.ReadAllText(Path.Combine(Projets(), cle, d, d + ".toml")), "(?m)^name\\s*=\\s*\"([^\"\\r\\n]+)\""); return m.Success ? m.Groups[1].Value : null; } catch (IOException) { return null; } }
+        /// Ne garde dans le zip que les spéciales choisies. Un fichier de tracé posé à la racine les montrerait toutes : il part aussi
+        static void Alleger(string f, string cle, HashSet<string> enlever)
+        {
+            using var a = ZipFile.Open(f, ZipArchiveMode.Update);
+            foreach (var e in a.Entries.ToList()) { var p = e.FullName.Replace('\\', '/').Split('/'); if (p.Length > 2 ? enlever.Contains(p[1]) : p.Length == 2 && Regex.IsMatch(p[1], @"\.(kml|kmz|gpx|geojson)$", RegexOptions.IgnoreCase)) e.Delete(); }
         }
         /// Une spéciale installée a besoin de sa fabrication, même ancienne, à chaque refonte du menu : elle suit la nouvelle version
         void GarderFabrique(string cle)
@@ -1041,9 +1062,9 @@ namespace AcrLauncher
         {
             if (Commande(new[] { "-File", LOutil(), "-Action", "Exporter", "-Rallye", cle, "-Donnees", "sans", "-Zip", f, "-Oui", "-SansOuvrir" }, new Dictionary<string, string>(), _ici, new StringBuilder()) != 0 || !File.Exists(f)) throw new Refus("L'export du rallye a échoué. Le journal, dans Réglages, en donne la raison.");
         }
-        void ImporterProjet(string cle, string f)
+        void ImporterProjet(string cle, string f, string conflit = "remplacer")
         {
-            if (Commande(new[] { "-File", LOutil(), "-Action", "Importer", "-Zip", f, "-Conflit", "remplacer", "-Oui", "-SansOuvrir" }, new Dictionary<string, string>(), _ici, new StringBuilder()) != 0) throw new Refus("L'import du rallye a échoué. Le journal, dans Réglages, en donne la raison.");
+            if (Commande(new[] { "-File", LOutil(), "-Action", "Importer", "-Zip", f, "-Conflit", conflit, "-Oui", "-SansOuvrir" }, new Dictionary<string, string>(), _ici, new StringBuilder()) != 0) throw new Refus("L'import du rallye a échoué. Le journal, dans Réglages, en donne la raison.");
             var p = Path.Combine(Projets(), cle, cle + ".acrmg"); if (!File.Exists(p)) throw new Refus("Le rallye n'est pas arrivé dans le générateur.");
             if (W) try { using var _ = Process.Start(new ProcessStartInfo(p) { UseShellExecute = true }); } catch (System.ComponentModel.Win32Exception) { }
         }
@@ -1081,29 +1102,34 @@ namespace AcrLauncher
                         foreach (var va in s["variantes"].AsArray()) try { RouteEnLigne(s, va); } catch (Exception e) when (e is Refus || e is Coupe) { }
                     }
                     Ecrire(F("souvenirs.json"), l);
-                    ImporterProjet(cle, f); GarderFabrique(cle); Retenir(cle, new JsonObject { ["id"] = id, ["version"] = v, ["auteur"] = S(r["pseudo"]), ["depuis"] = DateTime.UtcNow.Ticks });
+                    // son propre rallye, partagé en partie : les spéciales gardées pour soi ne bougent pas
+                    JsonArray parties1 = null; if (r["moi"]?.GetValue<bool>() == true) { List<string> dedans; using (var a = ZipFile.OpenRead(f)) dedans = a.Entries.Select(e => e.FullName.Replace('\\', '/').Split('/')).Where(p => p.Length > 2).Select(p => p[1]).Distinct().ToList(); if (DossiersDe(cle).Except(dedans).Any()) parties1 = new JsonArray(dedans.Select(x => (JsonNode)x).ToArray()); }
+                    ImporterProjet(cle, f, parties1 != null ? "ajouter" : "remplacer"); GarderFabrique(cle); Retenir(cle, new JsonObject { ["id"] = id, ["version"] = v, ["auteur"] = S(r["pseudo"]), ["depuis"] = DateTime.UtcNow.Ticks, ["speciales"] = parties1 });
                     _avis = (avant == "absent" ? "Rallye reçu." : "Rallye mis à jour.") + " Dans le générateur, cliquez sur « Installer dans le jeu »."; var parties = Installees().Where(x => S(x["projet"]) == cle && x["perdue"].GetValue<bool>()).Select(x => S(x["nom"])).ToList(); if (parties.Count > 0) _avis += $" Son auteur a enlevé {string.Join(", ", parties)} : retirez-la du jeu dans « Spéciales et mods ».";
                 }
                 finally { File.Delete(f); }
             });
         }
-        void PartagerEnLigne(string id, string quoi)
+        void PartagerEnLigne(string id, string quoi, JsonArray choix)
         {
             var sp = Speciales().FirstOrDefault(s => S(s["id"]) == id) ?? throw new Refus("Cette spéciale n'est plus dans le jeu."); LOutil(); if (Jeton() == null) throw new Refus("Connectez-vous d'abord au site.");
             var cle = S(sp["projet"]); if (cle == null || !Directory.Exists(Projet(S(sp["ir"])))) throw new Refus("Le rallye de cette spéciale n'est plus sur ce PC.");
             Actualiser(); var la = EnLigne(x => S(x["cle"]) == cle); if (la != null && la["moi"]?.GetValue<bool>() != true) throw new Refus($"Ce rallye est de {S(la["pseudo"])} : seul son auteur peut le modifier. Pour le changer, faites-en votre version.");
-            Tache("Envoi du rallye sur le site…", () =>
+            var toutes = DossiersDe(cle); var garde = choix == null ? toutes : toutes.Where(x => choix.Any(c => S(c) == x)).ToList(); bool partie = garde.Count < toutes.Count;
+            var siennes = Speciales().Where(x => S(x["projet"]) == cle && (!partie || garde.Contains(DossierDe(x)))).ToList();
+            if (choix != null && garde.Count == 0) throw new Refus("Cochez au moins une spéciale."); if (siennes.Count == 0) throw new Refus("Installez d'abord dans le jeu au moins une des spéciales cochées.");
+            Tache(partie ? "Envoi des spéciales sur le site…" : "Envoi du rallye sur le site…", () =>
             {
                 var f = F("envoi.zip"); File.Delete(f);
                 try
                 {
-                    Exporter(cle, f); if (new FileInfo(f).Length > 8 * 1024 * 1024) throw new Refus("Ce rallye dépasse 8 Mo : le site ne le prendrait pas.");
-                    var routes = new JsonArray(); foreach (var s in Speciales().Where(x => S(x["projet"]) == cle)) foreach (var v in s["variantes"].AsArray()) routes.Add(RouteEnLigne(s, v));
+                    Exporter(cle, f); if (partie) Alleger(f, cle, toutes.Except(garde).ToHashSet()); if (new FileInfo(f).Length > 8 * 1024 * 1024) throw new Refus("Ce rallye dépasse 8 Mo : le site ne le prendrait pas.");
+                    var routes = new JsonArray(); foreach (var s in siennes) foreach (var v in s["variantes"].AsArray()) routes.Add(RouteEnLigne(s, v));
                     var su = Suivi(cle); var meta = Convert.ToBase64String(Encoding.UTF8.GetBytes(new JsonObject { ["nom"] = S(sp["rallye"]), ["routes"] = routes, ["origine"] = (int)Nb(su?["origine"], 0), ["quoi"] = quoi ?? "" }.ToJsonString()));
                     var corps = new ByteArrayContent(File.ReadAllBytes(f)); corps.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/zip");
                     var n = Lire(Appeler("rallye", corps, Jeton(), new Dictionary<string, string> { ["X-Rallye"] = meta }));
-                    Retenir(cle, new JsonObject { ["id"] = (int)Nb(n["id"], 0), ["version"] = (int)Nb(n["version"], 1), ["moi"] = true, ["origine"] = su?["origine"]?.DeepClone(), ["depuis"] = su?["depuis"]?.DeepClone() }); _aVoir = true; _aEnvoyer.Set();
-                    _avis = n["nouveau"]?.GetValue<bool>() == true ? "Le rallye est en ligne." : n["change"]?.GetValue<bool>() == true ? $"Version {(int)Nb(n["version"], 1)} en ligne : vos copains verront la mise à jour." : "Rien n'a changé depuis votre dernier envoi. L'avez-vous enregistré dans le générateur ?";
+                    Retenir(cle, new JsonObject { ["id"] = (int)Nb(n["id"], 0), ["version"] = (int)Nb(n["version"], 1), ["moi"] = true, ["origine"] = su?["origine"]?.DeepClone(), ["depuis"] = su?["depuis"]?.DeepClone(), ["speciales"] = partie ? new JsonArray(garde.Select(x => (JsonNode)x).ToArray()) : null }); _aVoir = true; _aEnvoyer.Set();
+                    _avis = n["nouveau"]?.GetValue<bool>() == true ? (!partie ? "Le rallye est en ligne." : garde.Count == 1 ? "La spéciale est en ligne." : $"{garde.Count} spéciales sont en ligne.") : n["change"]?.GetValue<bool>() == true ? $"Version {(int)Nb(n["version"], 1)} en ligne : vos copains verront la mise à jour." : "Rien n'a changé depuis votre dernier envoi. L'avez-vous enregistré dans le générateur ?";
                 }
                 finally { File.Delete(f); }
             });
@@ -1298,7 +1324,7 @@ namespace AcrLauncher
                 case "enligne/envoi": lock (_verrou) { _reglages["envoi"] = d["oui"]?.GetValue<bool>() ?? true; Ecrire(F("reglages.json"), _reglages); } _aEnvoyer.Set(); return null;
                 case "enligne/rallyes": return Rallyes();
                 case "enligne/classement": { var (sp, va) = Trouver(S(d["row"])); if (sp == null) throw new Refus("Cette spéciale n'est plus dans le jeu."); return Demander("classement", new JsonObject { ["route"] = RouteEnLigne(sp, va) }); }
-                case "enligne/partager": PartagerEnLigne(S(d["id"]), S(d["quoi"])); return null;
+                case "enligne/partager": PartagerEnLigne(S(d["id"]), S(d["quoi"]), d["speciales"] as JsonArray); return null;
                 case "enligne/telecharger": Telecharger((int)Nb(d["id"], 0), d["remplacer"]?.GetValue<bool>() ?? false); return null;
                 case "enligne/maversion": MaVersion((int)Nb(d["id"], 0), S(d["nom"])); return null;
                 case "enligne/ouvrir": Navigateur(new Uri(Adr(Site()), d["route"] != null ? "index.php?p=route&id=" + (int)Nb(d["route"], 0) : "").ToString()); return null;
