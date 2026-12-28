@@ -18,9 +18,10 @@ spéciales.
 1. Télécharger
    [**ACR-Simple-Launcher-Installation.exe**](https://github.com/CaptainGrosCHEH/ACRSimpleLauncher/raw/main/ACR-Simple-Launcher-Installation.exe)
    et l'ouvrir. S'il manque PowerShell 7 (gratuit, de Microsoft), il l'installe aussi.
-2. Pour rouler sur une spéciale en un clic : installer
-   [ACR Simple Special Generator](https://github.com/CaptainGrosCHEH/ACRSimpleSpecialGenerator) et mettre au moins une
-   spéciale dans le jeu avec lui, car le lancement direct se sert de ses outils.
+2. À la première spéciale, le launcher propose de **préparer le PC**, une seule fois : il installe lui-même les outils
+   gratuits d'[ACR Map Generator](https://github.com/icq4ever/ACRMapGenerator) et lit le jeu. Environ 10 Go libres.
+3. Pour **créer** ses propres spéciales seulement :
+   [ACR Simple Special Generator](https://github.com/CaptainGrosCHEH/ACRSimpleSpecialGenerator).
 
 « Windows a protégé votre ordinateur » ? Le programme n'est pas signé (cela se paie) : *Informations complémentaires*, puis
 *Exécuter quand même*.
@@ -34,9 +35,10 @@ Ensuite, le launcher prévient quand une nouvelle version est ici, et s'installe
 - **Rouler** : ouvrir le jeu directement sur une spéciale du générateur ou du jeu, avec la voiture, la météo et l'heure.
 - **Chronos** : le temps s'inscrit à l'arrivée, avec les secteurs, la comparaison avec son record et les statistiques.
 - **Mes rallyes** : plusieurs spéciales à la suite, les temps s'additionnent.
-- **En ligne** : partager un rallye entier ou seulement quelques spéciales, recevoir leurs mises à jour, se classer par spéciale et par voiture. Seul son auteur
+- **En ligne** : partager un rallye entier ou seulement quelques spéciales, prêtes à rouler, sans que les copains aient
+  besoin du générateur, recevoir leurs mises à jour, se classer par spéciale et par voiture. Seul son auteur
   peut modifier un rallye.
-- **Exporter, importer** : une spéciale ou un rallye en zip, prêt à rouler, sans ouvrir le générateur ni passer par le site.
+- **Exporter, importer** : une spéciale ou un rallye en zip, prêt à rouler, sans le générateur.
 - **Spéciales et mods** : ajouter, retirer du jeu, supprimer ; profils de mods, livrées.
 - **Réglages** : affichage du jeu, sauvegardes, commandes, test du volant.
 

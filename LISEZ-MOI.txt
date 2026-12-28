@@ -1,12 +1,12 @@
-﻿ACR SIMPLE LAUNCHER 0.16
+﻿ACR SIMPLE LAUNCHER 0.17
 Un launcher non officiel pour Assetto Corsa Rally : lancer une spéciale avec sa
 voiture, garder ses chronos, importer et exporter des mods, partager le tout avec
 ses copains sur votre propre site.
 
 INSTALLER
 Ouvrez ACR-Simple-Launcher-Installation.exe. Il installe aussi PowerShell 7,
-gratuit, de Microsoft, s'il manque : laissez la case cochée. Pour le lancement
-direct, il faut en plus ACR Map Generator avec ACR Simple Special Generator.
+gratuit, de Microsoft, s'il manque : laissez la case cochée. Pour créer vos propres
+spéciales, il faut en plus ACR Simple Special Generator.
 « Windows a protégé votre ordinateur » ? Le programme n'est pas signé (cela se
 paie) : « Informations complémentaires », puis « Exécuter quand même ».
 
@@ -21,8 +21,7 @@ s'ouvre au parc d'assistance, hors ligne : vos spéciales du générateur, et ce
 du jeu. L'étoile met une spéciale ou une voiture en favori.
 « Ouvrir le générateur », en haut, lance ACR Simple Special Generator.
 En course, le chrono et l'écart avec votre record s'affichent en grand.
-Il faut avoir installé une fois une spéciale avec le générateur : le lancement
-direct se sert de ses outils. Les spéciales d'autres auteurs se lancent par les
+Le PC doit avoir été préparé une fois (plus bas). Les spéciales d'autres auteurs se lancent par les
 menus du jeu.
 Après une mise à jour du jeu, l'ouverture directe peut ne plus marcher le temps
 qu'ACR Map Generator suive : le jeu s'ouvre alors sur ses menus.
@@ -63,33 +62,38 @@ Partent ensuite tout seuls : les temps classés des spéciales lancées d'ici, a
 la voiture, la météo, la date et la forme de la route. Une case les arrête.
 
 PARTAGER, METTRE À JOUR
-« Partager » envoie un rallye du générateur, sans les données téléchargées.
-Cochez les spéciales à envoyer : une seule, plusieurs ou toutes. Les autres
-restent chez vous, et votre choix est retenu pour les mises à jour. Vous seul pouvez ensuite le modifier : changez-le dans le
-générateur, installez-le dans le jeu, puis « Envoyer la mise à jour ».
-Quand l'auteur d'un rallye l'a changé, « Mise à jour » s'affiche. Cliquez dessus,
-puis réinstallez-le dans le jeu depuis le générateur. L'ancien est gardé dans
-« Anciens rallyes ».
+« Partager » envoie vos spéciales sur le site, prêtes à rouler (environ 60 Mo chacune).
+Cochez celles à envoyer : une seule, plusieurs ou toutes. Les autres restent chez vous,
+et votre choix est retenu pour les mises à jour. Vous seul pouvez ensuite les modifier :
+changez-les dans le générateur, installez-les dans le jeu, puis « Envoyer la mise à jour ».
+« Télécharger » les met directement dans le jeu de vos copains, « Mettre à jour » aussi.
+L'ancienne version est gardée dans « Anciens rallyes ».
+Un rallye marqué « Tracé seul », partagé avant la 0.17, est à fabriquer dans le générateur.
 Pour changer le rallye d'un autre : « En faire ma version ». C'est un nouveau
 rallye, à votre nom, avec ses propres classements ; l'auteur d'origine y est cité.
 
+PRÉPARER CE PC (une seule fois)
+Pour installer les spéciales de vos copains et rouler dessus, le launcher suffit : pas
+besoin du générateur. La première fois, il propose de préparer le PC. Il télécharge et
+installe les outils gratuits d'ACR Map Generator, sans que vous ayez à l'ouvrir, puis
+ouvre le jeu et le referme tout seul pour le lire. Il faut environ 10 Go libres sur le
+disque du jeu. Après une mise à jour du jeu, il peut demander de recommencer.
+
 EXPORTER, IMPORTER
-Sans passer par le générateur ni par le site. Dans « Spéciales et mods », « Exporter »
-à côté d'une spéciale, ou « Tout exporter » pour un rallye. Le zip va sur le bureau.
+Dans « Spéciales et mods », « Exporter » à côté d'une spéciale, ou « Tout exporter »
+pour un rallye. Le zip va sur le bureau.
 - Prêt à rouler : votre copain dépose le zip au même endroit de son launcher, attend
-  quelques minutes, et roule. Fichier lourd. Le jeu et le générateur doivent être
-  fermés. Il lui faut ACR Map Generator et ACR Simple Special Generator, et y avoir
-  installé une spéciale une première fois : le launcher se sert de leurs outils.
+  quelques minutes, et roule. Environ 60 Mo par spéciale.
 - Tracé seul : petit fichier, à refabriquer dans le générateur.
-Aucun fichier du jeu ne part dans le zip. Gardez les crédits si vous le publiez.
+Aucun fichier du jeu ne part dans le zip : le mod se refait avec le jeu de celui qui le
+reçoit. Fermez le jeu et le générateur avant. Gardez les crédits si vous le publiez.
 
 SPÉCIALES ET MODS
 Vos spéciales : décochez-en une pour la retirer du jeu sans la perdre, recochez-la
 pour la remettre, puis « Appliquer ». « Supprimer » l'enlève de ce PC ; son tracé
 reste dans le générateur. Fermez d'abord le jeu et le générateur.
 Ajouter à la main : déposez un .zip, un .7z, un .rar, ou les fichiers .pak, .ucas et .utoc ensemble.
-Un mod va dans le dossier
-~mods du jeu ; aucun programme du zip n'est copié. Ceux que vous y copiez
+Un mod va dans le dossier ~mods du jeu ; aucun programme du zip n'est copié. Ceux que vous y copiez
 vous-même apparaissent aussi dans la liste.
 Désactiver un mod le range à côté, dans « Mods rangés (launcher) ».
 « Réunir les spéciales » refait la liste du jeu si une spéciale y manque.

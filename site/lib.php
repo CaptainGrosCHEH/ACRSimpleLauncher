@@ -11,13 +11,15 @@ class Refus extends Exception {}
 const LAUNCHER = 'https://github.com/CaptainGrosCHEH/ACRSimpleLauncher/raw/main/ACR-Simple-Launcher-Installation.exe';
 const PROJET = 'https://github.com/CaptainGrosCHEH/ACRSimpleLauncher';
 const DONNEES = __DIR__ . '/donnees';
-const ZIP_MAX = 8 * 1024 * 1024;
+const ZIP_MAX = 8 * 1024 * 1024;      // envoyé d'un coup : les launchers d'avant la 0.17
+const MORCEAU_MAX = 4 * 1024 * 1024; // par morceaux ensuite, sans dépendre des limites de l'hébergeur
+const FICHE = 'launcher.json';       // dans un zip prêt à rouler
 const INTERDITS = ['exe', 'dll', 'com', 'scr', 'pif', 'bat', 'cmd', 'ps1', 'psm1', 'psd1', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'hta', 'lnk', 'url', 'msi', 'msp', 'reg', 'jar', 'cpl', 'inf', 'chm', 'pak', 'ucas', 'utoc', 'php', 'phtml', 'phar', 'sh', 'py', 'pyw', 'scf', 'library-ms', 'searchconnector-ms', 'appref-ms', 'application', 'settingcontent-ms', 'msix', 'appx', 'iso', 'vhd', 'vhdx', 'img', 'html', 'htm', 'mht', 'svg', 'sys', 'ocx', 'gadget', 'diagcab'];
 
 function config(string $cle)
 {
     static $c = null;
-    $c ??= (require __DIR__ . '/config.php') + ['nom' => 'ACR', 'invitation' => '', 'prive' => true, 'mysql' => null, 'adresse' => ''];
+    $c ??= (require __DIR__ . '/config.php') + ['nom' => 'ACR', 'invitation' => '', 'prive' => true, 'mysql' => null, 'adresse' => '', 'taille_max' => 600, 'place_max' => 5000];
     return $c[$cle];
 }
 /** Ce qui empêche le site de marcher, en clair pour qui l'installe */
@@ -52,7 +54,7 @@ function db(): PDO
     $o = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false];
     if ($m) { $b = new PDO("mysql:host={$m['hote']};dbname={$m['base']};charset=utf8mb4", $m['utilisateur'], $m['motdepasse'], $o); $id = 'INTEGER PRIMARY KEY AUTO_INCREMENT'; $long = 'MEDIUMTEXT'; $fin = ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'; }
     else { $b = new PDO('sqlite:' . DONNEES . '/' . secret() . '.v2.sqlite', null, null, $o); $b->exec('PRAGMA busy_timeout=5000'); $b->exec('PRAGMA journal_mode=WAL'); $id = 'INTEGER PRIMARY KEY AUTOINCREMENT'; $long = 'TEXT'; $fin = ''; }
-    $temoin = DONNEES . '/' . secret() . '.v5' . ($m ? 'm' : 's');
+    $temoin = DONNEES . '/' . secret() . '.v6' . ($m ? 'm' : 's');
     if (!is_file($temoin)) {
         foreach ([
             "comptes (id $id, pseudo VARCHAR(24) NOT NULL, cle VARCHAR(190) NOT NULL UNIQUE, passe VARCHAR(255) NOT NULL, admin INTEGER NOT NULL, banni INTEGER NOT NULL DEFAULT 0, oubli VARCHAR(64) NOT NULL DEFAULT '', oubli_fin INTEGER NOT NULL DEFAULT 0, cree INTEGER NOT NULL)",
@@ -69,7 +71,7 @@ function db(): PDO
         ] as $t) $b->exec("CREATE TABLE IF NOT EXISTS $t$fin");
         try { $b->exec('ALTER TABLE chronos ADD COLUMN passages TEXT'); } catch (PDOException $e) { $b->query('SELECT passages FROM chronos LIMIT 1'); }   // déjà là
         try { $b->exec('ALTER TABLE comptes ADD COLUMN steam VARCHAR(20)'); } catch (PDOException $e) { $b->query('SELECT steam FROM comptes LIMIT 1'); }
-        foreach (['liens' => 'ip CHAR(64)', 'routes' => 'compte INTEGER'] as $t => $col) try { $b->exec("ALTER TABLE $t ADD COLUMN $col"); } catch (PDOException $e) { $b->query('SELECT ' . explode(' ', $col)[0] . " FROM $t LIMIT 1"); }
+        foreach (['liens' => 'ip CHAR(64)', 'routes' => 'compte INTEGER', 'rallyes' => 'pret INTEGER'] as $t => $col) try { $b->exec("ALTER TABLE $t ADD COLUMN $col"); } catch (PDOException $e) { $b->query('SELECT ' . explode(' ', $col)[0] . " FROM $t LIMIT 1"); }
         try { $b->exec('CREATE UNIQUE INDEX comptes_steam ON comptes (steam)'); } catch (PDOException $e) {}
         foreach (['chronos_route' => 'chronos (route)', 'chronos_compte' => 'chronos (compte)', 'essais_quoi' => 'essais (quoi)'] as $n => $s) { try { $b->exec("CREATE INDEX $n ON $s"); } catch (PDOException $e) {} }
         file_put_contents($temoin, '');
@@ -181,12 +183,13 @@ function officielle(int $route, string $piste): bool
 }
 
 // ---------- les zips : gardés tels quels, jamais décompressés ici ----------
-/** Rend le nom du rallye, et l'empreinte de son contenu : le même rallye renvoyé n'est pas une mise à jour */
+/** Rend le nom du rallye, l'empreinte de son contenu (le même rallye renvoyé n'est pas une mise à jour), et s'il est prêt à rouler */
 function verifier_zip(string $f): array
 {
     $z = new ZipArchive(); if ($z->open($f) !== true) throw new Refus("Ce fichier n'est pas un zip lisible.");
     try {
-        if ($z->numFiles < 1 || $z->numFiles > 600) throw new Refus('Ce zip ne vient pas du générateur.');
+        $un = explode('/', str_replace('\\', '/', (string) $z->getNameIndex(0)))[0]; $pret = $z->locateName("$un/" . FICHE) !== false;
+        if ($z->numFiles < 1 || $z->numFiles > ($pret ? 30000 : 600)) throw new Refus('Ce zip ne vient pas du générateur.');
         $id = null; $total = 0; $projet = false; $tout = [];
         for ($i = 0; $i < $z->numFiles; $i++) {
             $s = $z->statIndex($i); $n = str_replace('\\', '/', $s['name']); $p = explode('/', rtrim($n, '/')); $id ??= $p[0]; $total += $s['size'];
@@ -194,12 +197,29 @@ function verifier_zip(string $f): array
             if ($p[0] !== $id || !preg_match('/^[a-z0-9][a-z0-9_]{0,79}$/D', $id)) throw new Refus('Ce zip ne vient pas du générateur.');
             foreach ($p as $m) if ($m === '' || $m === '.' || $m === '..' || preg_match('/[:*?"<>|\x00-\x1f]|[. ]$/D', $m)) throw new Refus('Zip refusé : nom de fichier anormal.');
             if (in_array(strtolower(pathinfo($n, PATHINFO_EXTENSION)), INTERDITS, true)) throw new Refus('Zip refusé : il contient un programme.');
-            if (isset($p[2]) && in_array($p[2], ['build', 'stage_ir'], true)) throw new Refus('Zip refusé : partagez la version légère, sans les données téléchargées.');
+            if (isset($p[2]) && ($p[2] === 'build' || $p[2] === 'stage_ir' && !$pret)) throw new Refus('Zip refusé : partagez la version légère, sans les données téléchargées.');
             $projet = $projet || $n === "$id/$id.acrmg";
         }
-        if (!$projet || $total > 80 * 1024 * 1024) throw new Refus('Ce zip ne vient pas du générateur.');
-        sort($tout); return [$id, hash('sha256', implode("\n", $tout))];
+        if (!$projet || $total > ($pret ? 4 * taille_max() : 80 * 1024 * 1024)) throw new Refus('Ce zip ne vient pas du générateur.');
+        sort($tout); return [$id, hash('sha256', implode("\n", $tout)), $pret];
     } finally { $z->close(); }
+}
+/** Le zip le plus gros accepté, et la place que tous les rallyes peuvent prendre : config.php, en Mo */
+function taille_max(): int { return max(8, (int) config('taille_max')) * 1024 * 1024; }
+function place_max(): int { return max(50, (int) config('place_max')) * 1024 * 1024; }
+function octets(int $o): string { return $o >= 1e6 ? number_format($o / 1e6, 0, ',', ' ') . ' Mo' : max(1, (int) round($o / 1e3)) . ' Ko'; }
+function chemin_envoi(int $compte, string $id): string { return DONNEES . '/' . secret() . "-envoi-$compte-$id.part"; }
+/** Un morceau de plus, à sa place exacte. Rend ce qui est déjà arrivé : le launcher reprend de là */
+function recevoir_morceau(int $compte, string $id, int $debut, string $m): int
+{
+    foreach (glob(DONNEES . '/' . secret() . '-envoi-*.part') ?: [] as $f) if (@filemtime($f) < time() - 86400 || strpos($f, "-envoi-$compte-") !== false && $f !== chemin_envoi($compte, $id)) @unlink($f);   // un seul envoi à la fois par pilote
+    $h = fopen(chemin_envoi($compte, $id), 'c+b'); if (!$h) throw new RuntimeException('écriture du morceau');
+    try {
+        flock($h, LOCK_EX); $la = fstat($h)['size']; if ($debut !== $la) return $la;
+        if ($la + strlen($m) > taille_max()) throw new Refus('Ce rallye est trop gros pour ce site (' . octets(taille_max()) . ' au plus) : partagez moins de spéciales à la fois.');
+        fseek($h, $la); if (fwrite($h, $m) !== strlen($m)) { ftruncate($h, $la); throw new RuntimeException('plus de place sur le disque'); }
+        fflush($h); return $la + strlen($m);
+    } finally { flock($h, LOCK_UN); fclose($h); }
 }
 function chemin_zip(string $fichier): string { return DONNEES . '/' . secret() . "-$fichier.zip"; }
 /** Le nom reste réservé à son auteur : personne ne peut republier son rallye à sa place */
@@ -211,11 +231,13 @@ function envoyer_zip(int $id): void
     $r = un('SELECT r.* FROM rallyes r JOIN comptes p ON p.id = r.compte WHERE r.id = ? AND p.banni = 0', [$id]);
     if (!$r || $r['fichier'] === '' || !is_file(chemin_zip($r['fichier']))) throw new Refus("Ce rallye n'est plus en ligne.");
     header('Content-Type: application/zip'); header('Content-Length: ' . filesize(chemin_zip($r['fichier']))); header('Content-Disposition: attachment; filename="' . $r['cle'] . '.zip"'); header('X-Content-Type-Options: nosniff'); header('X-Version: ' . $r['version']);
+    // un gros fichier : ni limite de temps, ni gardé en mémoire, et les autres pages ne l'attendent pas
+    @set_time_limit(0); if (session_status() === PHP_SESSION_ACTIVE) session_write_close(); while (ob_get_level() > 0) ob_end_clean();
     readfile(chemin_zip($r['fichier']));
 }
 function rallyes(): array
 {
-    $l = tous("SELECT r.id, r.cle, r.nom, r.octets, r.maj, r.version, r.compte, p.pseudo, d.nom AS origine, a.pseudo AS origine_de FROM rallyes r JOIN comptes p ON p.id = r.compte LEFT JOIN rallyes d ON d.id = r.origine LEFT JOIN comptes a ON a.id = d.compte WHERE p.banni = 0 AND r.fichier <> '' ORDER BY r.maj DESC LIMIT 300");
+    $l = tous("SELECT r.id, r.cle, r.nom, r.octets, r.pret, r.maj, r.version, r.compte, p.pseudo, d.nom AS origine, a.pseudo AS origine_de FROM rallyes r JOIN comptes p ON p.id = r.compte LEFT JOIN rallyes d ON d.id = r.origine LEFT JOIN comptes a ON a.id = d.compte WHERE p.banni = 0 AND r.fichier <> '' ORDER BY r.maj DESC LIMIT 300");
     foreach ($l as &$r) {
         $r['quoi'] = $r['version'] > 1 ? (un('SELECT quoi FROM versions WHERE rallye = ? AND version = ?', [$r['id'], $r['version']])['quoi'] ?? '') : '';
         $r['notes'] = []; foreach (tous('SELECT nom, AVG(note) AS m, COUNT(*) AS n FROM notes WHERE rallye = ? GROUP BY nom', [$r['id']]) as $x) $r['notes'][$x['nom']] = [round((float) $x['m'], 1), (int) $x['n']];

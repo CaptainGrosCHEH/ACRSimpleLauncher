@@ -22,6 +22,13 @@ On n'entre qu'avec Steam. Le site n'en reçoit que l'identifiant et le nom publi
 jamais le mot de passe. Un compte d'avant, avec mot de passe, se reprend une fois :
 entrez avec Steam, puis votre pseudo, « J'avais un compte avec mot de passe ».
 
+LA PLACE
+Une spéciale prête à rouler pèse environ 60 Mo. Le launcher l'envoie par morceaux :
+la limite d'envoi de l'hébergeur ne compte pas. Dans config.php, 'taille_max' est le
+rallye le plus gros accepté et 'place_max' la place pour tous, en Mo. Réglez-la
+d'après l'espace de votre hébergement. Si ces lignes manquent dans votre config.php,
+le site prend 600 et 5000 : ajoutez-les pour changer.
+
 AU QUOTIDIEN
 La page d'une spéciale : son auteur y met un mot et une photo (« Modifier cette page »,
 en bas), les autres lui donnent une note. L'administrateur peut aussi la corriger.

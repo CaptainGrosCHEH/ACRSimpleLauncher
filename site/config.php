@@ -19,4 +19,8 @@ return [
     // L'adresse complète du site, avec https:// et la barre finale. Vide : devinée. À remplir si le retour de Steam échoue
     'adresse' => '',
 
+    // En Mo. Une spéciale prête à rouler pèse environ 60 Mo : le rallye le plus gros accepté, et la place pour tous
+    'taille_max' => 600,
+    'place_max' => 5000,
+
 ];

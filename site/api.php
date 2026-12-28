@@ -30,7 +30,7 @@ try {
     $a = (string) ($_GET['a'] ?? '');
     if ($a !== 'bonjour' && $a !== 'zip' && ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') rendre(['erreur' => 'Demande refusée.'], 405);
     switch ($a) {
-        case 'bonjour': rendre(['site' => 'acr-simple-launcher', 'version' => 4, 'steam' => true, 'nom' => config('nom'), 'invitation' => trim((string) config('invitation')) !== '']);
+        case 'bonjour': rendre(['site' => 'acr-simple-launcher', 'version' => 5, 'morceaux' => true, 'taille' => taille_max(), 'steam' => true, 'nom' => config('nom'), 'invitation' => trim((string) config('invitation')) !== '']);
 
         // avec Steam : le launcher demande un code, le pilote le confirme sur le site, le launcher vient chercher son jeton
         case 'lien/debut':
@@ -65,26 +65,34 @@ try {
             rendre(['officielle' => officielle((int) $o['id'], $o['piste']), 'temps' => array_map(fn($c) => ['pseudo' => $c['pseudo'], 'voiture' => $c['voiture'], 'voitureNom' => $c['voiturenom'], 'ms' => (int) $c['ms'], 'remises' => (int) $c['remises'], 'date' => $c['fait'], 'passages' => $c['passages'] ? json_decode($c['passages']) : null], array_slice(classement((int) ($d['route'] ?? 0)), 0, 200))]);
         case 'rallyes':
             $p = pilote(); try { limite('nom' . $p['id'], 1, 86400, ''); $p = suivre_steam($p); } catch (Refus $e) {}   // une fois par jour
-            rendre(['pseudo' => $p['pseudo'], 'rallyes' => array_map(fn($r) => ['id' => (int) $r['id'], 'cle' => $r['cle'], 'version' => (int) $r['version'], 'origine' => $r['origine'], 'origineDe' => $r['origine_de'], 'nom' => $r['nom'], 'octets' => (int) $r['octets'], 'date' => date('Y-m-d\TH:i:s', (int) $r['maj']), 'quoi' => $r['quoi'], 'pseudo' => $r['pseudo'], 'moi' => (int) $r['compte'] === (int) $p['id'], 'speciales' => array_map(fn($o) => ['nom' => $o['nom'], 'variante' => $o['variante'], 'km' => (float) $o['km'], 'trace' => $o['trace'], 'route' => (int) $o['id'], 'note' => $r['notes'][$o['nom']] ?? null], $r['routes'])], rallyes())]);
-        case 'rallye': // le zip est le corps ; le reste, dans l'en-tête
+            rendre(['pseudo' => $p['pseudo'], 'rallyes' => array_map(fn($r) => ['id' => (int) $r['id'], 'cle' => $r['cle'], 'version' => (int) $r['version'], 'origine' => $r['origine'], 'origineDe' => $r['origine_de'], 'nom' => $r['nom'], 'octets' => (int) $r['octets'], 'pret' => (bool) $r['pret'], 'date' => date('Y-m-d\TH:i:s', (int) $r['maj']), 'quoi' => $r['quoi'], 'pseudo' => $r['pseudo'], 'moi' => (int) $r['compte'] === (int) $p['id'], 'speciales' => array_map(fn($o) => ['nom' => $o['nom'], 'variante' => $o['variante'], 'km' => (float) $o['km'], 'trace' => $o['trace'], 'route' => (int) $o['id'], 'note' => $r['notes'][$o['nom']] ?? null], $r['routes'])], rallyes())]);
+        case 'morceau': // un gros zip, morceau par morceau ; « rallye » le range ensuite
+            $p = pilote(); limite('morceau' . $p['id'], 6000, 86400, 'Trop d\'envois aujourd\'hui.');
+            $envoi = (string) ($_SERVER['HTTP_X_ENVOI'] ?? ''); $debut = (string) ($_SERVER['HTTP_X_DEBUT'] ?? ''); if (!preg_match('/^[0-9a-f]{32}$/D', $envoi) || !preg_match('/^\d{1,12}$/D', $debut)) throw new Refus('Demande illisible.');
+            $m = (string) file_get_contents('php://input', false, null, 0, MORCEAU_MAX + 1); if ($m === '' || strlen($m) > MORCEAU_MAX) throw new Refus('Morceau illisible.');
+            rendre(['recu' => recevoir_morceau((int) $p['id'], $envoi, (int) $debut, $m)]);
+        case 'rallye': // le zip est le corps, ou déjà arrivé par morceaux ; le reste, dans l'en-tête
             $p = pilote(); limite('zip' . $p['id'], 40, 86400, 'Trop d\'envois aujourd\'hui.');
             $e = json_decode((string) base64_decode($_SERVER['HTTP_X_RALLYE'] ?? '', true), true); if (!is_array($e)) throw new Refus('Demande illisible.');
             foreach (glob(DONNEES . '/zip*') ?: [] as $f) if (@filemtime($f) < time() - 3600) @unlink($f);   // un envoi coupé net
-            $tmp = tempnam(DONNEES, 'zip');
+            $envoi = $e['envoi'] ?? null; if ($envoi !== null && (!is_string($envoi) || !preg_match('/^[0-9a-f]{32}$/D', $envoi) || !is_file(chemin_envoi((int) $p['id'], $envoi)))) throw new Refus('L\'envoi s\'est perdu en route : recommencez.');
+            $tmp = $envoi !== null ? chemin_envoi((int) $p['id'], $envoi) : tempnam(DONNEES, 'zip');
             try {
-                $n = file_put_contents($tmp, file_get_contents('php://input', false, null, 0, ZIP_MAX + 1));
-                if ($n > ZIP_MAX) throw new Refus('Ce rallye dépasse 8 Mo : partagez-le sans les données.');
+                $n = $envoi !== null ? filesize($tmp) : file_put_contents($tmp, file_get_contents('php://input', false, null, 0, ZIP_MAX + 1));
+                if ($envoi !== null && ($n !== ($e['octets'] ?? 0) || !is_string($e['somme'] ?? null) || !hash_equals((string) hash_file('sha256', $tmp), $e['somme']))) throw new Refus('Le zip est arrivé abîmé : recommencez.');
+                if ($envoi === null && $n > ZIP_MAX) throw new Refus('Ce rallye dépasse 8 Mo : partagez-le sans les données.');
                 if ($n < 22) throw new Refus("Le zip n'est pas arrivé entier. L'hébergeur limite peut-être la taille des envois (post_max_size).");
-                [$cle, $e2] = verifier_zip($tmp); $v = un('SELECT r.*, c.pseudo FROM rallyes r LEFT JOIN comptes c ON c.id = r.compte WHERE r.cle = ?', [$cle]); $moi = $v && (int) $v['compte'] === (int) $p['id'];
+                [$cle, $e2, $pret] = verifier_zip($tmp); $v = un('SELECT r.*, c.pseudo FROM rallyes r LEFT JOIN comptes c ON c.id = r.compte WHERE r.cle = ?', [$cle]); $moi = $v && (int) $v['compte'] === (int) $p['id'];
                 // seul son auteur le modifie ; les autres partent d'une copie, sous un autre nom
                 if ($v && !$moi) throw new Refus('Ce rallye est ' . ($v['pseudo'] === null ? "d'un pilote parti" : 'de ' . $v['pseudo']) . ' : seul son auteur peut le modifier. Pour le changer, faites-en votre version.');
                 if (!$v && (int) un("SELECT COUNT(*) AS n FROM rallyes WHERE compte = ? AND fichier <> ''", [$p['id']])['n'] >= 60) throw new Refus('60 rallyes au plus par pilote : retirez-en un.');
+                if ((int) un('SELECT COALESCE(SUM(octets), 0) AS n FROM rallyes')['n'] - ($v ? (int) $v['octets'] : 0) + $n > place_max()) throw new Refus('Le site est plein (' . octets(place_max()) . '). Son administrateur peut retirer des rallyes, ou augmenter « place_max » dans config.php.');
                 $nom = texte($e['nom'] ?? '', 120, $cle); $change = !$v || $v['empreinte'] !== $e2;
                 if ($change) { $f = bin2hex(random_bytes(16)); if (!rename($tmp, chemin_zip($f))) throw new RuntimeException('écriture du zip'); }
                 if ($v) { $id = (int) $v['id']; $version = (int) $v['version'] + ($change ? 1 : 0);
-                    if ($change) { q('UPDATE rallyes SET nom = ?, fichier = ?, octets = ?, empreinte = ?, version = ?, maj = ? WHERE id = ?', [$nom, $f, $n, $e2, $version, time(), $id]); if ($v['fichier'] !== '') @unlink(chemin_zip($v['fichier'])); }
+                    if ($change) { q('UPDATE rallyes SET nom = ?, fichier = ?, octets = ?, empreinte = ?, version = ?, maj = ?, pret = ? WHERE id = ?', [$nom, $f, $n, $e2, $version, time(), $pret ? 1 : 0, $id]); if ($v['fichier'] !== '') @unlink(chemin_zip($v['fichier'])); }
                     q('DELETE FROM contenus WHERE rallye = ?', [$id]); }
-                else { $o = (int) ($e['origine'] ?? 0); $version = 1; q('INSERT INTO rallyes (cle, compte, nom, fichier, octets, version, empreinte, origine, cree, maj) VALUES (?,?,?,?,?,?,?,?,?,?)', [$cle, $p['id'], $nom, $f, $n, 1, $e2, $o > 0 && un('SELECT id FROM rallyes WHERE id = ?', [$o]) ? $o : 0, time(), time()]); $id = (int) db()->lastInsertId(); }
+                else { $o = (int) ($e['origine'] ?? 0); $version = 1; q('INSERT INTO rallyes (cle, compte, nom, fichier, octets, version, empreinte, origine, cree, maj, pret) VALUES (?,?,?,?,?,?,?,?,?,?,?)', [$cle, $p['id'], $nom, $f, $n, 1, $e2, $o > 0 && un('SELECT id FROM rallyes WHERE id = ?', [$o]) ? $o : 0, time(), time(), $pret ? 1 : 0]); $id = (int) db()->lastInsertId(); }
                 foreach (array_unique(array_map('intval', array_slice((array) ($e['routes'] ?? []), 0, 100))) as $o) {
                     $x = un('SELECT piste FROM routes WHERE id = ?', [$o]); if (!$x) continue;
                     $la = rallye_de($x['piste']); if ($la && (int) $la['id'] !== $id) continue;   // la spéciale d'un autre rallye
