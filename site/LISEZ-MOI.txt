@@ -57,6 +57,8 @@ n'a pas de temps n'a pas de points. L'organisateur peut exclure un pilote, annul
 temps, redonner un essai. Une manche commencée ne change plus, sauf par l'équipe du site.
 Un temps compte s'il a été fait et reçu par le site pendant la manche. L'essai unique
 demande le launcher 0.18.
+Les temps comprennent les pénalités du jeu, envoyées par le launcher 0.19 un peu après
+l'arrivée. « Pénalités non connues » : un launcher plus ancien, ou un jeu fermé trop tôt.
 
 SÉCURITÉ
 Ne donnez jamais votre config.php rempli ni le dossier « donnees » : ils contiennent le

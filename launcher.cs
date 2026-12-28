@@ -686,7 +686,7 @@ namespace AcrLauncher
         JsonArray Resultats()
         {
             var f = Path.Combine(DossierJeu("SaveGames"), "PlayerDataSaveSlot.sav"); var l = new JsonArray(); if (!File.Exists(f)) return l; byte[] b; try { using var s = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); b = new byte[s.Length]; s.ReadExactly(b); } catch (Exception e) when (e is IOException) { return l; }
-            foreach (var mode in new[] { "DefaultRally", "DefaultSingleStage", "DefaultOnlineSingleStage", "DefaultFreePractice", "DefaultTimeAttack" })
+            foreach (var mode in new[] { "DefaultRally", "DefaultSingleStage", "DefaultOnlineSingleStage", "DefaultFreePractice", "DefaultTimeAttack", "AcrmgStage" })   // le dernier : ce que le launcher ouvre directement
             {
                 var cle = new byte[mode.Length + 5]; BitConverter.GetBytes(mode.Length + 1).CopyTo(cle, 0); Encoding.ASCII.GetBytes(mode).CopyTo(cle, 4); int o = 0;
                 while ((o = Array.IndexOf(b, cle[0], o)) >= 0) { if (o + cle.Length <= b.Length && b.AsSpan(o, cle.Length).SequenceEqual(cle)) { var g = Entrees(b, o + cle.Length); if (g != null) { foreach (var x in g) { x["mode"] = mode; l.Add(x); } break; } } o++; }
@@ -710,6 +710,41 @@ namespace AcrLauncher
             }
             catch (Exception e) when (e is ArgumentException || e is IndexOutOfRangeException) { return null; }
         }
+        // ---------- les pénalités : absentes de l'horloge du jeu, écrites dans sa sauvegarde après l'arrivée ----------
+        void GuetterPenalites()
+        {
+            DateTime vue = default; int refaire = 0;
+            while (!_fin)
+            {
+                Thread.Sleep(_test != null ? 300 : 2000);
+                try
+                {
+                    var f = new FileInfo(Path.Combine(DossierJeu("SaveGames"), "PlayerDataSaveSlot.sav")); if (!f.Exists) continue; var t = f.LastWriteTimeUtc; bool attend; lock (_verrou) attend = _chronos.Any(c => c["penalite"] == null);
+                    if (!attend || t == vue && refaire <= 0 || DateTime.UtcNow - t < TimeSpan.FromSeconds(1) && DateTime.UtcNow >= t) continue;   // rien à chercher, déjà lue, ou en train d'être écrite
+                    refaire = t == vue ? refaire - 1 : 2; vue = t; Penaliser(Resultats());   // le chrono et la sauvegarde arrivent presque ensemble : relue deux fois
+                }
+                catch (Exception e) { Note("pénalités : " + e.Message); }
+            }
+        }
+        /// Le même temps au millième, dans la même session : c'est la même course. Son temps devient celui du jeu, pénalités comprises
+        void Penaliser(JsonArray l)
+        {
+            int n = 0;
+            lock (_verrou)
+            {
+                foreach (var c in _chronos.Where(c => c["penalite"] == null))
+                {
+                    if (!DateTime.TryParse(S(c["date"]), CultureInfo.InvariantCulture, DateTimeStyles.None, out var fini)) continue; var ms = Nb(c["ms"], 0);
+                    var r = l.FirstOrDefault(x => Math.Abs(Nb(x["ms"], 0) - ms) <= 2 && (c["row"] == null || S(x["row"]) == S(c["row"]) && S(x["voiture"]) == S(c["voiture"])) && DateTime.TryParse(S(x["date"]), CultureInfo.InvariantCulture, DateTimeStyles.None, out var debut) && debut <= fini.AddMinutes(5) && debut >= fini.AddHours(-12));
+                    if (r == null) continue; int p = (int)Nb(r["penalite"], 0); c["penalite"] = p; c["ms"] = (int)ms + p; n++; Note($"pénalité : {S(c["row"]) ?? S(c["jeuPiste"])}, {(int)ms} ms + {p} ms");
+                    if (p > 0 && DateTime.Now - fini < TimeSpan.FromMinutes(30)) _avis = $"{S(c["speciale"]) ?? S(c["jeuPiste"])} : {Minutes((int)ms + p)}, dont {(p / 1000.0).ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',')} s de pénalité.";
+                }
+                if (n > 0) { Ecrire(F("chronos.json"), _chronos); _faites++; }
+            }
+            if (n > 0) _aEnvoyer.Set();
+        }
+        static string Minutes(int ms) => $"{ms / 60000}:{ms / 1000 % 60:00}.{ms % 1000:000}";
+        static bool PenaliteADire(JsonNode c) => c["penalite"] != null && c["enligne"] != null && c["penaliteDite"] == null;
         // ---------- mes rallyes : plusieurs spéciales à la suite, un seul classement ----------
         JsonArray MesRallyes() => LireJson(F("mes-rallyes.json")) as JsonArray ?? new JsonArray();
         void GarderRallye(JsonNode d)
@@ -1033,12 +1068,22 @@ namespace AcrLauncher
                         else
                         {
                             var d = new JsonObject { ["route"] = RouteEnLigne(sp, va) }; foreach (var k in new[] { "cle", "ms", "metres", "voiture", "voitureNom", "remises", "meteo", "humidite", "date", "passages", "essai" }) if (k != "essai" || c[k] != null) d[k] = c[k]?.DeepClone();
+                            if (c["penalite"] != null) { d["ms"] = (int)(Nb(c["ms"], 0) - Nb(c["penalite"], 0)); d["penalite"] = c["penalite"].DeepClone(); }   // l'horloge et la pénalité, à part
                             var n = Demander("chrono", d); val = n["rang"]?.GetValue<int>() ?? 0; lock (_verrou) _enligneErreur = !string.IsNullOrEmpty(S(n["essai"])) ? "Championnat : " + S(n["essai"]) : "";
                         }
                     }
                     catch (Refus e) { if (Jeton() == null) { lock (_verrou) _enligneErreur = e.Message; break; } champ = "refus"; val = e.Message; }
                     catch (Exception e) { lock (_verrou) _enligneErreur = e.Message; Note("envoi : " + e.Message); break; }
-                    lock (_verrou) { var o = _chronos.FirstOrDefault(x => S(x["cle"]) == S(c["cle"])); if (o != null) { o[champ] = val; Ecrire(F("chronos.json"), _chronos); } }
+                    lock (_verrou) { var o = _chronos.FirstOrDefault(x => S(x["cle"]) == S(c["cle"])); if (o != null) { o[champ] = val; if (champ == "enligne" && c["penalite"] != null) o["penaliteDite"] = true; Ecrire(F("chronos.json"), _chronos); } }
+                }
+                // une pénalité connue après l'envoi du temps
+                lock (_verrou) l = _chronos.Where(PenaliteADire).Select(c => c.DeepClone()).ToList();
+                foreach (var c in l)
+                {
+                    try { Demander("chrono/penalite", new JsonObject { ["cle"] = S(c["cle"]), ["penalite"] = c["penalite"].DeepClone() }); }
+                    catch (Refus e) { if (Jeton() == null || e.Message.StartsWith("Demande inconnue")) break; Note("pénalité : " + e.Message); }
+                    catch (Exception e) { Note("pénalité : " + e.Message); break; }
+                    lock (_verrou) { var o = _chronos.FirstOrDefault(x => S(x["cle"]) == S(c["cle"])); if (o != null) { o["penaliteDite"] = true; Ecrire(F("chronos.json"), _chronos); _faites++; } }
                 }
             }
         }
@@ -1757,7 +1802,7 @@ namespace AcrLauncher
                 try { _ecoute.Start(); Adresse = $"http://localhost:{port}/"; break; } catch (HttpListenerException) when (essai < 20) { }
             }
             Nettoyer(); _vu = Environment.TickCount64;
-            new Thread(Suivre) { IsBackground = true }.Start(); new Thread(Envois) { IsBackground = true }.Start(); Bienvenue(); new Thread(Guetter) { IsBackground = true }.Start();
+            new Thread(Suivre) { IsBackground = true }.Start(); new Thread(Envois) { IsBackground = true }.Start(); new Thread(GuetterPenalites) { IsBackground = true }.Start(); Bienvenue(); new Thread(Guetter) { IsBackground = true }.Start();
             new Thread(() => { while (!_fin) { HttpListenerContext c; try { c = _ecoute.GetContext(); } catch { break; } ThreadPool.QueueUserWorkItem(_ => Traiter(c)); } }) { IsBackground = true }.Start();
         }
         public string Page => Adresse + "#" + _jeton;

@@ -54,7 +54,7 @@ function db(): PDO
     $o = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false];
     if ($m) { $b = new PDO("mysql:host={$m['hote']};dbname={$m['base']};charset=utf8mb4", $m['utilisateur'], $m['motdepasse'], $o); $id = 'INTEGER PRIMARY KEY AUTO_INCREMENT'; $long = 'MEDIUMTEXT'; $fin = ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'; }
     else { $b = new PDO('sqlite:' . DONNEES . '/' . secret() . '.v2.sqlite', null, null, $o); $b->exec('PRAGMA busy_timeout=5000'); $b->exec('PRAGMA journal_mode=WAL'); $id = 'INTEGER PRIMARY KEY AUTOINCREMENT'; $long = 'TEXT'; $fin = ''; }
-    $temoin = DONNEES . '/' . secret() . '.v8' . ($m ? 'm' : 's');
+    $temoin = DONNEES . '/' . secret() . '.v9' . ($m ? 'm' : 's');
     if (!is_file($temoin)) {
         foreach ([
             "comptes (id $id, pseudo VARCHAR(24) NOT NULL, cle VARCHAR(190) NOT NULL UNIQUE, passe VARCHAR(255) NOT NULL, admin INTEGER NOT NULL, banni INTEGER NOT NULL DEFAULT 0, oubli VARCHAR(64) NOT NULL DEFAULT '', oubli_fin INTEGER NOT NULL DEFAULT 0, cree INTEGER NOT NULL)",
@@ -77,7 +77,7 @@ function db(): PDO
         ] as $t) $b->exec("CREATE TABLE IF NOT EXISTS $t$fin");
         try { $b->exec('ALTER TABLE chronos ADD COLUMN passages TEXT'); } catch (PDOException $e) { $b->query('SELECT passages FROM chronos LIMIT 1'); }   // déjà là
         try { $b->exec('ALTER TABLE comptes ADD COLUMN steam VARCHAR(20)'); } catch (PDOException $e) { $b->query('SELECT steam FROM comptes LIMIT 1'); }
-        foreach (['liens' => 'ip CHAR(64)', 'routes' => 'compte INTEGER', 'rallyes' => 'pret INTEGER'] as $t => $col) try { $b->exec("ALTER TABLE $t ADD COLUMN $col"); } catch (PDOException $e) { $b->query('SELECT ' . explode(' ', $col)[0] . " FROM $t LIMIT 1"); }
+        foreach (['liens' => 'ip CHAR(64)', 'routes' => 'compte INTEGER', 'rallyes' => 'pret INTEGER', 'chronos' => 'penalite INTEGER'] as $t => $col) try { $b->exec("ALTER TABLE $t ADD COLUMN $col"); } catch (PDOException $e) { $b->query('SELECT ' . explode(' ', $col)[0] . " FROM $t LIMIT 1"); }
         // les droits : modo et admin s'ajoutent ; partage, pour envoyer des rallyes. Ceux qui en avaient déjà en ligne gardent ce droit
         try { $b->exec('ALTER TABLE comptes ADD COLUMN modo INTEGER NOT NULL DEFAULT 0'); } catch (PDOException $e) { $b->query('SELECT modo FROM comptes LIMIT 1'); }
         try { $b->exec('ALTER TABLE comptes ADD COLUMN partage INTEGER NOT NULL DEFAULT 0'); $b->exec("UPDATE comptes SET partage = 1 WHERE id IN (SELECT compte FROM rallyes WHERE fichier <> '')"); } catch (PDOException $e) { $b->query('SELECT partage FROM comptes LIMIT 1'); }
@@ -287,6 +287,13 @@ function rallyes(): array
     }
     return $l;
 }
+/** Le jeu donne ses pénalités un peu après l'arrivée. ms devient le total : l'horloge et les pénalités ; penalite vide : pas connues */
+function penaliser(array $p, string $cle, $v): void
+{
+    $n = (int) nombre($v, 0, 3600000, 'pénalité'); $c = un('SELECT id FROM chronos WHERE cle = ? AND compte = ?', [$cle, $p['id']]); if (!$c) throw new Refus("Ce temps n'est plus sur le site.");
+    q('UPDATE chronos SET ms = ms + ?, penalite = ? WHERE id = ? AND penalite IS NULL', [$n, $n, $c['id']]);
+}
+function dont_penalite(array $t): string { return $t['penalite'] === null ? '<small>pénalités non connues</small>' : ($t['penalite'] > 0 ? '<small class="perd">dont ' . number_format($t['penalite'] / 1000, 1, ',', '') . ' s de pénalité</small>' : ''); }
 function temps(int $ms): string { return sprintf('%d:%02d.%03d', intdiv($ms, 60000), intdiv($ms, 1000) % 60, $ms % 1000); }
 
 // ---------- la page d'une spéciale : elle appartient à l'auteur du rallye ----------

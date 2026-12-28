@@ -1,4 +1,4 @@
-﻿ACR SIMPLE LAUNCHER 0.18
+﻿ACR SIMPLE LAUNCHER 0.19
 Un launcher non officiel pour Assetto Corsa Rally : lancer une spéciale avec sa
 voiture, garder ses chronos, importer et exporter des mods, partager le tout avec
 ses copains sur votre propre site.
@@ -33,7 +33,7 @@ premier temps de chaque spéciale compte ; un abandon peut se recommencer.
 CHRONOS
 Le launcher lit l'horloge que le jeu publie, sans rien y changer. Gardez-le
 ouvert : le temps s'inscrit à l'arrivée, même pour une spéciale lancée par les
-menus. Les pénalités du jeu ne sont pas comptées : il ne les publie pas.
+menus. Les pénalités s'ajoutent toutes seules, dès que le jeu les écrit dans sa sauvegarde.
 « Non classé » : le départ n'a pas été vu, ou la distance ne correspond pas.
 Une route modifiée (bosse aplanie, tracé) repart sur un classement neuf.
 « Résultats du jeu » montre les temps qu'il a gardés lui-même, pénalités comprises.

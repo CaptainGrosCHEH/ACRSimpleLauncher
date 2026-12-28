@@ -31,7 +31,7 @@ try {
     $a = (string) ($_GET['a'] ?? '');
     if ($a !== 'bonjour' && $a !== 'zip' && ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') rendre(['erreur' => 'Demande refusée.'], 405);
     switch ($a) {
-        case 'bonjour': rendre(['site' => 'acr-simple-launcher', 'version' => 6, 'championnats' => true, 'morceaux' => true, 'taille' => taille_max(), 'steam' => true, 'nom' => config('nom'), 'invitation' => trim((string) config('invitation')) !== '']);
+        case 'bonjour': rendre(['site' => 'acr-simple-launcher', 'version' => 7, 'championnats' => true, 'morceaux' => true, 'taille' => taille_max(), 'steam' => true, 'nom' => config('nom'), 'invitation' => trim((string) config('invitation')) !== '']);
 
         // avec Steam : le launcher demande un code, le pilote le confirme sur le site, le launcher vient chercher son jeton
         case 'lien/debut':
@@ -59,6 +59,7 @@ try {
             if (!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/D', (string) ($d['date'] ?? ''))) throw new Refus('Date illisible.');
             if (!un('SELECT id FROM chronos WHERE cle = ?', [$cle])) q('INSERT INTO chronos (cle, compte, route, voiture, voiturenom, ms, remises, meteo, humidite, fait, recu, passages) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
                 [$cle, $p['id'], $o['id'], $d['voiture'], texte($d['voitureNom'] ?? '', 80, $d['voiture']), $ms, (int) nombre($d['remises'] ?? 0, 0, 10000, 'remises'), texte($d['meteo'] ?? '', 20), nombre($d['humidite'] ?? 0, 0, 1, 'humidité'), $d['date'], time(), lire_passages($d['passages'] ?? null, $ms)]);
+            if (isset($d['penalite'])) penaliser($p, $cle, $d['penalite']);
             $rang = 0; foreach (classement((int) $o['id'], $d['voiture']) as $i => $c) if ((int) $c['compte'] === (int) $p['id']) $rang = $i + 1;
             $fait = isset($d['essai']) ? un('SELECT * FROM chronos WHERE cle = ? AND compte = ?', [$cle, $p['id']]) : null; $dit = $fait ? ch_arrive($p, $d['essai'], $fait) : '';
             rendre(['rang' => $rang, 'essai' => $dit]);
@@ -66,9 +67,10 @@ try {
         case 'championnat/inscrire': $p = pilote(); $d = corps(2000); rendre(['nom' => ch_inscrire((int) ($d['id'] ?? 0), $p)]);
         case 'essai': $p = pilote(); $d = corps(2000); rendre(ch_essai($p, (int) ($d['etape'] ?? 0), (string) ($d['voiture'] ?? ''), (int) ($d['route'] ?? 0)));
         case 'essai/parti': $p = pilote(); $d = corps(2000); ch_parti($p, $d['jeton'] ?? ''); rendre([]);
+        case 'chrono/penalite': $p = pilote(); $d = corps(2000); limite('penalite' . $p['id'], 1000, 3600, 'Trop de demandes : réessayez plus tard.'); penaliser($p, is_string($d['cle'] ?? null) ? $d['cle'] : '', $d['penalite'] ?? null); rendre([]);
         case 'classement':
             pilote(); $d = corps(2000); $o = un('SELECT id, piste FROM routes WHERE id = ?', [(int) ($d['route'] ?? 0)]); if (!$o) throw new Refus('Route inconnue du site.');
-            rendre(['officielle' => officielle((int) $o['id'], $o['piste']), 'temps' => array_map(fn($c) => ['pseudo' => $c['pseudo'], 'voiture' => $c['voiture'], 'voitureNom' => $c['voiturenom'], 'ms' => (int) $c['ms'], 'remises' => (int) $c['remises'], 'date' => $c['fait'], 'passages' => $c['passages'] ? json_decode($c['passages']) : null], array_slice(classement((int) ($d['route'] ?? 0)), 0, 200))]);
+            rendre(['officielle' => officielle((int) $o['id'], $o['piste']), 'temps' => array_map(fn($c) => ['pseudo' => $c['pseudo'], 'voiture' => $c['voiture'], 'voitureNom' => $c['voiturenom'], 'ms' => (int) $c['ms'], 'penalite' => $c['penalite'] === null ? null : (int) $c['penalite'], 'remises' => (int) $c['remises'], 'date' => $c['fait'], 'passages' => $c['passages'] ? json_decode($c['passages']) : null], array_slice(classement((int) ($d['route'] ?? 0)), 0, 200))]);
         case 'rallyes':
             $p = pilote(); try { limite('nom' . $p['id'], 1, 86400, ''); $p = suivre_steam($p); } catch (Refus $e) {}   // une fois par jour
             rendre(['pseudo' => $p['pseudo'], 'rallyes' => array_map(fn($r) => ['id' => (int) $r['id'], 'cle' => $r['cle'], 'version' => (int) $r['version'], 'origine' => $r['origine'], 'origineDe' => $r['origine_de'], 'nom' => $r['nom'], 'octets' => (int) $r['octets'], 'pret' => (bool) $r['pret'], 'date' => date('Y-m-d\TH:i:s', (int) $r['maj']), 'quoi' => $r['quoi'], 'pseudo' => $r['pseudo'], 'moi' => (int) $r['compte'] === (int) $p['id'], 'speciales' => array_map(fn($o) => ['nom' => $o['nom'], 'variante' => $o['variante'], 'km' => (float) $o['km'], 'trace' => $o['trace'], 'route' => (int) $o['id'], 'note' => $r['notes'][$o['nom']] ?? null], $r['routes'])], rallyes())]);
