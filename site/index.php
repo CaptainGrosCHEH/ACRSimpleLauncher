@@ -2,6 +2,7 @@
 // Les pages du site : rallyes à télécharger, classements, compte.
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
+require __DIR__ . '/championnats.php';
 header("Content-Security-Policy: default-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 header('X-Content-Type-Options: nosniff'); header('Referrer-Policy: same-origin'); header('Cache-Control: no-store'); if (https()) header('Strict-Transport-Security: max-age=15552000');
 
@@ -27,7 +28,7 @@ function trace(array $pts, int $w, int $h, bool $grand = false, array $secteurs 
 }
 function page(string $titre, string $corps, ?array $moi = null): void
 {
-    $nav = $moi ? '<nav><a href="index.php">Rallyes</a><a href="' . lien('classements') . '">Classements</a><a href="' . LAUNCHER . '">Launcher</a><a href="' . lien('compte') . '">' . h($moi['pseudo']) . '</a></nav>' : (config('prive') ? '' : '<nav><a href="index.php">Rallyes</a><a href="' . lien('classements') . '">Classements</a><a href="' . LAUNCHER . '">Launcher</a></nav>') . '<a class="bouton" href="' . lien('steam') . '">Se connecter avec Steam</a>';
+    $nav = $moi ? '<nav><a href="index.php">Rallyes</a><a href="' . lien('classements') . '">Classements</a><a href="' . lien('championnats') . '">Championnats</a><a href="' . LAUNCHER . '">Launcher</a>' . (equipe($moi) ? '<a href="' . lien('gestion') . '">Gestion' . (($n = (int) un("SELECT COUNT(*) AS n FROM championnats WHERE etat = 'attente'")['n']) ? " ($n)" : '') . '</a>' : '') . '<a href="' . lien('compte') . '">' . h($moi['pseudo']) . '</a></nav>' : (config('prive') ? '' : '<nav><a href="index.php">Rallyes</a><a href="' . lien('classements') . '">Classements</a><a href="' . lien('championnats') . '">Championnats</a><a href="' . LAUNCHER . '">Launcher</a></nav>') . '<a class="bouton" href="' . lien('steam') . '">Se connecter avec Steam</a>';
     $dit = $_SESSION['dit'] ?? ''; unset($_SESSION['dit']);
     echo '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' . h($titre) . ' · ' . h(config('nom')) . '</title><link rel="icon" href="icone.svg"><link rel="stylesheet" href="style.css"></head><body><header><a class="nom" href="index.php">' . h(config('nom')) . '</a>' . $nav . '</header>'
         . ($dit !== '' ? '<p class="dit" role="status">' . h($dit) . '</p>' : '') . '<main>' . $corps . '</main><footer>Site non officiel, sans lien avec Assetto Corsa Rally. Cartes : © les contributeurs OpenStreetMap et IGN. <a href="' . PROJET . '">Le projet sur GitHub</a>. Spéciales : Made with <a href="https://github.com/icq4ever/ACRMapGenerator">ACR Map Generator</a>, données ouvertes citées dans le CREDITS.md de chacune.</footer></body></html>';
@@ -37,6 +38,7 @@ function champ(string $nom, string $titre, string $type = 'text', string $auto =
 function formulaire(string $faire, string $champs, string $texte): string { return '<form method="post" action="index.php"><input type="hidden" name="garde" value="' . h($_SESSION['garde']) . '"><input type="hidden" name="faire" value="' . $faire . '">' . $champs . '<button class="bouton">' . h($texte) . '</button></form>'; }
 function ecart(int $ms): string { return ($ms < 0 ? '−' : '+') . (abs($ms) >= 60000 ? temps(abs($ms)) : number_format(abs($ms) / 1000, 3, '.', '')); }
 function etoiles(float $n): string { return '<span class="etoiles" aria-label="' . h(number_format($n, 1, ',', '')) . ' sur 5">' . str_repeat('★', (int) round($n)) . '<i>' . str_repeat('★', 5 - (int) round($n)) . '</i></span>'; }
+function case_pseudo(array $t, string $faire, string $texte): string { return formulaire($faire, '<input type="hidden" name="id" value="' . (int) $t['id'] . '"><input type="hidden" name="vers" value="' . h(lien('gerer', ['id' => $t['id']])) . '">' . champ('pseudo', 'Tapez « ' . $t['pseudo'] . ' » pour confirmer'), $texte); }
 function bouton_steam(): string { return '<p><a class="bouton large" href="' . lien('steam') . '">Se connecter avec Steam</a></p>'; }
 /** Une petite courbe des temps, du premier au dernier : plus bas, plus rapide */
 function courbe(array $ms): string
@@ -62,11 +64,11 @@ $moi = null;
 try {
     if (isset($_SESSION['compte'])) {
         $moi = un('SELECT * FROM comptes WHERE id = ?', [$_SESSION['compte']]);
-        if (!$moi || $moi['banni'] || !$moi['steam']) { $_SESSION = ['garde' => $_SESSION['garde'], 'dit' => $moi && $moi['banni'] ? 'Ce compte a été suspendu sur ce site.' : 'Reconnectez-vous.']; $moi = null; }
+        if (!$moi || $moi['banni'] || !$moi['steam']) { $_SESSION = ['garde' => $_SESSION['garde'], 'dit' => $moi && $moi['banni'] ? 'Ce compte a été banni de ce site.' : 'Reconnectez-vous.']; $moi = null; }
     }
     // le lien d'invitation porte le code : plus rien à taper
     if (is_string($_GET['i'] ?? null) && !$moi) $_SESSION['invitation'] = texte($_GET['i'], 100);
-    $p = is_string($_GET['p'] ?? null) ? $_GET['p'] : 'rallyes'; $chef = $moi && $moi['admin'];
+    $p = is_string($_GET['p'] ?? null) ? $_GET['p'] : 'rallyes'; $chef = $moi && $moi['admin']; $equipe = equipe($moi);
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$_POST && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) throw new Refus('Envoi trop lourd pour cet hébergeur (' . ini_get('post_max_size') . ' au plus).');
@@ -78,39 +80,46 @@ try {
         }
         if (!$moi) aller(lien('entrer'));
         $mon = (int) $moi['id'];
+        if ($x = ch_action($faire, $id, $moi)) { $_SESSION['dit'] = $x[0]; aller($x[1]); }
         $dit = '';
         switch ($faire) {
             case 'lier': if (q('UPDATE liens SET compte = ? WHERE code = ? AND compte IS NULL AND cree > ?', [$mon, strtoupper(texte($_POST['code'] ?? '', 8)), time() - 900])->rowCount() !== 1) throw new Refus('Ce code a expiré ou a déjà servi : recommencez depuis le launcher.'); $_SESSION['dit'] = 'C\'est fait : vous pouvez revenir au launcher.'; aller('index.php');
             case 'reunir': $c = ancien_compte($_POST['pseudo'] ?? '', $_POST['passe'] ?? '');
                 reunir_comptes($c, $moi); ouvrir(un('SELECT * FROM comptes WHERE id = ?', [$c['id']])); $dit = 'Vos deux comptes n\'en font plus qu\'un. Vous y entrez avec Steam.'; break;
             case 'couper': q('DELETE FROM jetons WHERE id = ? AND compte = ?', [$id, $mon]); $dit = 'Ce PC ne peut plus rien envoyer.'; break;
-            case 'chrono': $r = $chef ? q('DELETE FROM chronos WHERE id = ?', [$id]) : q('DELETE FROM chronos WHERE id = ? AND compte = ?', [$id, $mon]); $dit = $r->rowCount() ? 'Temps supprimé.' : ''; break;
-            case 'signaler': limite('signaler' . $mon, 20, 86400, 'Trop de signalements aujourd\'hui.'); q('UPDATE chronos SET signale = signale + 1 WHERE id = ?', [$id]); $dit = "Temps signalé à l'administrateur."; break;
-            case 'garder': if ($chef) q('UPDATE chronos SET signale = 0 WHERE id = ?', [$id]); $dit = 'Signalement retiré.'; break;
-            case 'rallye': $r = un('SELECT * FROM rallyes WHERE id = ?', [$id]); if ($r && ($chef || (int) $r['compte'] === $mon)) { retirer_rallye($r); $dit = 'Rallye retiré du site.'; } break;
+            case 'chrono': $r = $equipe ? q('DELETE FROM chronos WHERE id = ?', [$id]) : q('DELETE FROM chronos WHERE id = ? AND compte = ?', [$id, $mon]); $dit = $r->rowCount() ? 'Temps supprimé.' : ''; break;
+            case 'signaler': limite('signaler' . $mon, 20, 86400, 'Trop de signalements aujourd\'hui.'); q('UPDATE chronos SET signale = signale + 1 WHERE id = ?', [$id]); $dit = "Temps signalé à l'équipe du site."; break;
+            case 'garder': if ($equipe) q('UPDATE chronos SET signale = 0 WHERE id = ?', [$id]); $dit = 'Signalement retiré.'; break;
+            case 'rallye': $r = un('SELECT * FROM rallyes WHERE id = ?', [$id]); if ($r && ($equipe || (int) $r['compte'] === $mon)) { retirer_rallye($r); $dit = 'Rallye retiré du site.'; } break;
             case 'fiche': case 'note':
                 $o = un('SELECT * FROM routes WHERE id = ?', [$id]); $r = $o ? rallye_de($o['piste']) : null; if (!$r) throw new Refus("Cette spéciale n'est plus en ligne."); $_POST['vers'] = 'index.php?p=route&id=' . $id;
                 if ($faire === 'note') {
                     if ((int) $r['compte'] === $mon) throw new Refus('On ne note pas sa propre spéciale.'); $n = (int) ($_POST['note'] ?? 0); if ($n < 1 || $n > 5) throw new Refus('Une note va de 1 à 5.');
                     q('DELETE FROM notes WHERE rallye = ? AND nom = ? AND compte = ?', [$r['id'], $o['nom'], $mon]); q('INSERT INTO notes (rallye, nom, compte, note) VALUES (?,?,?,?)', [$r['id'], $o['nom'], $mon, $n]); $dit = 'Merci pour votre note.'; break;
                 }
-                if ((int) $r['compte'] !== $mon && !$chef) throw new Refus("Seul l'auteur peut modifier cette page.");
+                if ((int) $r['compte'] !== $mon && !$equipe) throw new Refus("Seul l'auteur peut modifier cette page.");
                 $f = un('SELECT * FROM fiches WHERE rallye = ? AND nom = ?', [$r['id'], $o['nom']]); $photo = $f['photo'] ?? ''; $avant = $photo;
                 if (!empty($_POST['sans'])) $photo = '';
                 if (function_exists('imagejpeg') && ($_FILES['photo']['error'] ?? 4) !== UPLOAD_ERR_NO_FILE) { limite('photo' . $mon, 40, 86400, 'Trop de photos aujourd\'hui.'); $photo = ranger_photo($_FILES['photo']); }
                 $mot = mb_substr(trim((string) preg_replace('/[^\P{C}\n]+/u', '', str_replace("\r", '', is_string($_POST['mot'] ?? null) ? $_POST['mot'] : ''))), 0, 1000);
                 if ($f) q('UPDATE fiches SET mot = ?, photo = ?, maj = ? WHERE id = ?', [$mot, $photo, time(), $f['id']]); else q('INSERT INTO fiches (rallye, nom, mot, photo, maj) VALUES (?,?,?,?,?)', [$r['id'], $o['nom'], $mot, $photo, time()]);
                 if ($avant !== '' && $avant !== $photo) @unlink(chemin_photo($avant)); $dit = 'Page enregistrée.'; break;
-            case 'bannir': if ($chef) { q('UPDATE comptes SET banni = 1 - banni WHERE id = ? AND admin = 0', [$id]); $dit = 'Pilote mis à jour.'; } break;
-            case 'effacer': if ($chef && (int) un('SELECT COUNT(*) AS n FROM comptes')['n'] > 1) throw new Refus('Vous êtes l\'administrateur : sans vous, plus personne ne pourrait tenir le site. Pour tout arrêter, supprimez-le chez l\'hébergeur.'); if (cle_pseudo(texte($_POST['ancien'] ?? '', 60)) !== $moi['cle']) throw new Refus('Tapez votre pseudo exactement pour confirmer.'); foreach (tous('SELECT * FROM rallyes WHERE compte = ?', [$mon]) as $r) retirer_rallye($r); q("UPDATE rallyes SET compte = 0, nom = '' WHERE compte = ?", [$mon]); foreach (['chronos', 'jetons', 'notes'] as $t) q("DELETE FROM $t WHERE compte = ?", [$mon]); q('DELETE FROM comptes WHERE id = ?', [$mon]); $_SESSION = ['garde' => bin2hex(random_bytes(16)), 'dit' => 'Votre compte et tout ce que vous aviez envoyé sont effacés.']; aller('index.php');
+            case 'partage': $x = cible($moi, $id, 1); $oui = !empty($_POST['oui']); q('UPDATE comptes SET partage = ? WHERE id = ?', [$oui ? 1 : 0, $id]); $dit = $x['pseudo'] . ($oui ? ' peut partager des spéciales.' : ' ne peut plus partager de spéciales. Celles déjà en ligne y restent.'); break;
+            case 'bannir': $x = cible($moi, $id, 1); $oui = !empty($_POST['oui']); q('UPDATE comptes SET banni = ? WHERE id = ?', [$oui ? 1 : 0, $id]); $dit = $x['pseudo'] . ($oui ? ' est banni.' : " n'est plus banni."); break;
+            case 'role': $x = cible($moi, $id, 2); $r = $_POST['role'] ?? ''; if (!in_array($r, ['membre', 'modo', 'admin'], true)) throw new Refus('Rôle inconnu.');
+                if ($x['banni'] && $r !== 'membre') throw new Refus("Ce compte est banni : réactivez-le d'abord."); if (!$x['steam'] && $r !== 'membre') throw new Refus("Ce compte n'est pas encore relié à Steam.");
+                q('UPDATE comptes SET admin = ?, modo = ? WHERE id = ?', [$r === 'admin' ? 1 : 0, $r === 'modo' ? 1 : 0, $id]); $dit = $x['pseudo'] . ' : ' . mb_strtolower(role(un('SELECT * FROM comptes WHERE id = ?', [$id]))) . '.'; break;
+            case 'zero': $x = cible($moi, $id, 2); if (cle_pseudo(texte($_POST['pseudo'] ?? '', 60)) !== $x['cle']) throw new Refus('Tapez son pseudo exactement pour confirmer.'); $n = q('DELETE FROM chronos WHERE compte = ?', [$id])->rowCount(); $dit = 'Statistiques de ' . $x['pseudo'] . " remises à zéro : $n temps effacé" . ($n > 1 ? 's' : '') . '.'; break;
+            case 'supprimer': $x = cible($moi, $id, 2); if (cle_pseudo(texte($_POST['pseudo'] ?? '', 60)) !== $x['cle']) throw new Refus('Tapez son pseudo exactement pour confirmer.'); supprimer_compte($id); $_SESSION['dit'] = 'Le compte de ' . $x['pseudo'] . ' est supprimé.'; aller(lien('gestion'));
+            case 'effacer': if ($chef && (int) un('SELECT COUNT(*) AS n FROM comptes')['n'] > 1 && (int) un('SELECT COUNT(*) AS n FROM comptes WHERE admin = 1 AND banni = 0')['n'] < 2) throw new Refus('Vous êtes le seul administrateur : nommez-en un autre avant de partir, sinon plus personne ne pourrait tenir le site.'); if (cle_pseudo(texte($_POST['ancien'] ?? '', 60)) !== $moi['cle']) throw new Refus('Tapez votre pseudo exactement pour confirmer.'); supprimer_compte($mon); $_SESSION = ['garde' => bin2hex(random_bytes(16)), 'dit' => 'Votre compte et tout ce que vous aviez envoyé sont effacés.']; aller('index.php');
         }
-        $_SESSION['dit'] = $dit; $vers = (string) ($_POST['vers'] ?? ''); aller(preg_match('/^index\.php\?p=(route|compte)(&(id|voiture)=[A-Za-z0-9_]*)*$/D', $vers) ? $vers : lien('compte'));
+        $_SESSION['dit'] = $dit; $vers = (string) ($_POST['vers'] ?? ''); aller(preg_match('/^index\.php\?p=(route|compte|gestion|gerer)(&(id|voiture)=[A-Za-z0-9_]*)*$/D', $vers) ? $vers : lien('compte'));
     }
 
     if ($p === 'steam') aller(steam_depart());
     if ($p === 'retour') {
         $st = steam_retour(); retenir_adresse();
-        $c = un('SELECT * FROM comptes WHERE steam = ?', [$st]); if ($c && $c['banni']) throw new Refus('Ce compte a été suspendu sur ce site.');
+        $c = un('SELECT * FROM comptes WHERE steam = ?', [$st]); if ($c && $c['banni']) throw new Refus('Ce compte a été banni de ce site.');
         if (!$c && invitation_ok()) { $c = creer_compte($st, nom_steam($st), $_SESSION['invitation'] ?? ''); if ($c['admin']) $_SESSION['dit'] = 'Premier compte du site : vous en êtes l\'administrateur.'; }
         if ($c) { $dit = $_SESSION['dit'] ?? ''; ouvrir(suivre_steam($c)); if ($dit !== '') $_SESSION['dit'] = $dit; aller(suite()); }
         $s2 = $_SESSION['suite'] ?? null; session_regenerate_id(true); $_SESSION = ['garde' => bin2hex(random_bytes(16)), 'steam' => $st] + ($s2 ? ['suite' => $s2] : []); aller(lien('bienvenue'));
@@ -172,10 +181,10 @@ try {
         $repere = null; $face = false; foreach ($l as $t) if ($t['passages'] && $moi && $t['compte'] === $moi['id']) { $repere = $t; $face = true; break; }
         if (!$repere) foreach ($l as $t) if ($t['passages']) { $repere = $t; break; }
         if (!$l) $c .= '<p class="doux">Pas encore de temps ici.</p>';
-        else { $c .= '<div class="large"><table>'; foreach ($l as $i => $t) $c .= '<tr' . ($i ? '' : ' class="un"') . '><td class="n">' . ($i + 1) . '</td><td><b><a href="' . lien('pilote', ['id' => $t['compte']]) . '">' . h($t['pseudo']) . '</a></b><small>' . h($t['voiturenom']) . '</small></td><td class="ms">' . temps((int) $t['ms']) . ($i ? '<small>+' . ($t['ms'] - $l[0]['ms'] >= 60000 ? temps($t['ms'] - $l[0]['ms']) : number_format(($t['ms'] - $l[0]['ms']) / 1000, 3, '.', '')) . '</small>' : '') . '</td><td class="doux">' . jour($t['fait']) . ($t['remises'] ? '<small>' . (int) $t['remises'] . ' remise' . ($t['remises'] > 1 ? 's' : '') . ' en piste</small>' : '') . '</td><td class="fin">' . ($repere && $t['passages'] && $t['id'] !== $repere['id'] ? '<a class="lien" href="' . lien('comparer', $face ? ['a' => $repere['id'], 'b' => $t['id']] : ['a' => $t['id'], 'b' => $repere['id']]) . '">Comparer</a>' : '') . ($moi ? ($chef || $t['compte'] === $moi['id'] ? bouton('chrono', 'Supprimer', ['id' => $t['id'], 'vers' => $ici]) : bouton('signaler', 'Signaler', ['id' => $t['id'], 'vers' => $ici])) : '') . '</td></tr>'; $c .= '</table></div>'; }
+        else { $c .= '<div class="large"><table>'; foreach ($l as $i => $t) $c .= '<tr' . ($i ? '' : ' class="un"') . '><td class="n">' . ($i + 1) . '</td><td><b><a href="' . lien('pilote', ['id' => $t['compte']]) . '">' . h($t['pseudo']) . '</a></b><small>' . h($t['voiturenom']) . '</small></td><td class="ms">' . temps((int) $t['ms']) . ($i ? '<small>+' . ($t['ms'] - $l[0]['ms'] >= 60000 ? temps($t['ms'] - $l[0]['ms']) : number_format(($t['ms'] - $l[0]['ms']) / 1000, 3, '.', '')) . '</small>' : '') . '</td><td class="doux">' . jour($t['fait']) . ($t['remises'] ? '<small>' . (int) $t['remises'] . ' remise' . ($t['remises'] > 1 ? 's' : '') . ' en piste</small>' : '') . '</td><td class="fin">' . ($repere && $t['passages'] && $t['id'] !== $repere['id'] ? '<a class="lien" href="' . lien('comparer', $face ? ['a' => $repere['id'], 'b' => $t['id']] : ['a' => $t['id'], 'b' => $repere['id']]) . '">Comparer</a>' : '') . ($moi ? ($equipe || $t['compte'] === $moi['id'] ? bouton('chrono', 'Supprimer', ['id' => $t['id'], 'vers' => $ici]) : bouton('signaler', 'Signaler', ['id' => $t['id'], 'vers' => $ici])) : '') . '</td></tr>'; $c .= '</table></div>'; }
         if ($ra) {
             $hist = tous("SELECT * FROM versions WHERE rallye = ? AND version > 1 AND quoi <> '' ORDER BY version DESC LIMIT 20", [$ra['id']]); if ($hist) { $c .= '<h2>Ce qui a changé</h2><ul class="versions">'; foreach ($hist as $x) $c .= '<li><b>Version ' . (int) $x['version'] . '</b> ' . h($x['quoi']) . ' <span class="doux">' . jour($x['quand']) . '</span></li>'; $c .= '</ul>'; }
-            if ($moi && ($chef || (int) $ra['compte'] === (int) $moi['id'])) $c .= '<details class="modifier"><summary>Modifier cette page</summary><form method="post" action="index.php" enctype="multipart/form-data"><input type="hidden" name="garde" value="' . h($_SESSION['garde']) . '"><input type="hidden" name="faire" value="fiche"><input type="hidden" name="id" value="' . (int) $o['id'] . '"><label>Votre mot aux pilotes<textarea name="mot" rows="5" maxlength="1000">' . h($fi['mot'] ?? '') . '</textarea></label>'
+            if ($moi && ($equipe || (int) $ra['compte'] === (int) $moi['id'])) $c .= '<details class="modifier"><summary>Modifier cette page</summary><form method="post" action="index.php" enctype="multipart/form-data"><input type="hidden" name="garde" value="' . h($_SESSION['garde']) . '"><input type="hidden" name="faire" value="fiche"><input type="hidden" name="id" value="' . (int) $o['id'] . '"><label>Votre mot aux pilotes<textarea name="mot" rows="5" maxlength="1000">' . h($fi['mot'] ?? '') . '</textarea></label>'
                 . (function_exists('imagejpeg') ? '<label>Photo, prise par vous ou libre de droits<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>' : '<p class="doux">Pour ajouter une photo, activez l\'extension PHP « gd » chez l\'hébergeur.</p>') . (($fi['photo'] ?? '') !== '' ? '<label class="coche"><input type="checkbox" name="sans" value="1"> Retirer la photo actuelle</label>' : '') . '<button class="bouton">Enregistrer</button></form></details>';
         }
         page($o['nom'], $c, $moi);
@@ -186,16 +195,49 @@ try {
         foreach ($l as $o) $c .= '<li><a href="' . lien('route', ['id' => $o['id']]) . '">' . trace(json_decode($o['trace'], true), 60, 46) . '<span><b>' . h($o['nom']) . '</b><small>' . h($o['rallye']) . ', ' . h(mb_strtolower($o['variante'])) . ', ' . km($o['km']) . ($o['numero'] > 1 ? ', version ' . (int) $o['numero'] : '') . '</small></span><span class="ms">' . temps((int) $o['mieux']) . '<small>' . (int) $o['n'] . ' temps</small></span></a></li>';
         page('Classements', $c . ($l ? '</ul>' : ''), $moi);
     }
+    if (($p === 'gestion' || $p === 'gerer') && !$equipe) throw new Refus("Cette page est réservée à l'équipe du site.");
+    if ($p === 'gestion') {
+        $s = tous('SELECT c.*, p.pseudo, o.nom AS speciale FROM chronos c JOIN comptes p ON p.id = c.compte JOIN routes o ON o.id = c.route WHERE c.signale > 0 ORDER BY c.signale DESC LIMIT 100');
+        $at = tous("SELECT c.id, c.nom, p.pseudo FROM championnats c LEFT JOIN comptes p ON p.id = c.compte WHERE c.etat = 'attente' ORDER BY c.id"); $c = '<h1>Gestion</h1>'; if ($at) { $c .= '<h2>Championnats à accepter</h2><table>'; foreach ($at as $t) $c .= '<tr><td><b><a href="' . lien('championnat', ['id' => $t['id']]) . '">' . h($t['nom']) . '</a></b><small>Proposé par ' . h($t['pseudo']) . '</small></td><td class="fin"><a class="lien" href="' . lien('championnat', ['id' => $t['id']]) . '">Voir et répondre</a></td></tr>'; $c .= '</table>'; }
+        $c .= ($s ? '<h2>Temps signalés</h2><div class="large"><table>' : '');
+        foreach ($s as $t) $c .= '<tr><td><b>' . h($t['pseudo']) . '</b><small>' . h($t['speciale']) . ', ' . h($t['voiturenom']) . '</small></td><td class="ms">' . temps((int) $t['ms']) . '</td><td class="fin">' . bouton('garder', 'Garder', ['id' => $t['id'], 'vers' => lien('gestion')]) . bouton('chrono', 'Supprimer', ['id' => $t['id'], 'vers' => lien('gestion')]) . '</td></tr>'; $c .= $s ? '</table></div>' : '';
+        $cherche = texte($_GET['cherche'] ?? '', 24); $n = (int) un('SELECT COUNT(*) AS n FROM comptes')['n'];
+        $l = tous('SELECT * FROM comptes' . ($cherche !== '' ? " WHERE cle LIKE ? ESCAPE '!'" : '') . ' ORDER BY admin DESC, modo DESC, cree DESC, id DESC LIMIT 200', $cherche !== '' ? ['%' . strtr(cle_pseudo($cherche), ['!' => '!!', '%' => '!%', '_' => '!_']) . '%'] : []);
+        $c .= '<h2>Membres (' . $n . ')</h2><p class="doux">Un nouveau membre peut télécharger et rouler, mais pas partager de spéciales tant que vous ne l\'autorisez pas.</p>';
+        if ($n > 10 || $cherche !== '') $c .= '<form method="get" action="index.php" class="rang"><input type="hidden" name="p" value="gestion"><label>Chercher un pseudo<input name="cherche" value="' . h($cherche) . '" maxlength="24"></label><button>Chercher</button></form>';
+        $c .= $l ? '<div class="large"><table>' : '<p class="doux">Aucun membre de ce nom.</p>';
+        foreach ($l as $t) { $k = pouvoir($moi, $t); $etat = $t['banni'] ? '<span class="perd">Banni</span>' : (peut_partager($t) ? '<span class="gagne">Peut partager</span>' : 'Ne partage pas');
+            $c .= '<tr><td><b><a href="' . lien('gerer', ['id' => $t['id']]) . '">' . h($t['pseudo']) . '</a></b><small>' . role($t) . ', inscrit le ' . jour($t['cree']) . '</small></td><td class="doux">' . $etat . '</td><td class="fin">' . ($k && !$t['banni'] && !equipe($t) ? bouton('partage', $t['partage'] ? 'Retirer le partage' : 'Autoriser le partage', ['id' => $t['id'], 'oui' => $t['partage'] ? '' : 1, 'vers' => lien('gestion')]) : '') . ($k ? '<a class="lien" href="' . lien('gerer', ['id' => $t['id']]) . '">Gérer</a>' : '') . '</td></tr>'; }
+        page('Gestion', $c . ($l ? '</table></div>' : '') . (count($l) === 200 ? '<p class="doux">Seuls les 200 premiers sont montrés : cherchez par pseudo.</p>' : ''), $moi);
+    }
+    if ($p === 'gerer') {
+        $t = un('SELECT * FROM comptes WHERE id = ?', [(int) ($_GET['id'] ?? 0)]); if (!$t) throw new Refus("Ce membre n'est plus sur le site."); $k = pouvoir($moi, $t); $id = (int) $t['id']; $v = ['id' => $id, 'vers' => lien('gerer', ['id' => $id])];
+        $n = (int) un('SELECT COUNT(*) AS n FROM chronos WHERE compte = ?', [$id])['n']; $r = tous("SELECT * FROM rallyes WHERE compte = ? AND fichier <> '' ORDER BY maj DESC", [$id]); $vu = (int) (un('SELECT MAX(vu) AS n FROM jetons WHERE compte = ?', [$id])['n'] ?? 0);
+        $c = '<p><a href="' . lien('gestion') . '">Tous les membres</a></p><h1>' . h($t['pseudo']) . '</h1><p class="doux">' . role($t) . ($t['banni'] ? ', <span class="perd">banni</span>' : '') . ', inscrit le ' . jour($t['cree']) . ($vu ? ', launcher vu le ' . jour($vu) : '') . '. ' . $n . ' temps, ' . count($r) . ' rallye' . (count($r) > 1 ? 's' : '') . ' en ligne.</p>'
+            . (!$t['banni'] ? '<p><a href="' . lien('pilote', ['id' => $id]) . '">Ses statistiques</a></p>' : '');
+        if (!$k) $c .= '<p class="note">' . ($id === (int) $moi['id'] ? 'C\'est vous. Votre compte se règle dans <a href="' . lien('compte') . '">votre page</a>.' : ($id === fondateur() ? 'C\'est le premier administrateur du site : personne d\'autre ne peut changer son compte.' : 'Seul un administrateur peut changer ce compte.')) . '</p>';
+        else {
+            $c .= '<h2>Partage de spéciales et de rallyes</h2>' . (equipe($t) ? '<p>Toujours permis à l\'équipe du site.</p>' : '<p>' . ($t['partage'] ? 'Autorisé. ' : 'Pas autorisé. ') . bouton('partage', $t['partage'] ? 'Retirer ce droit' : 'Autoriser', $v + ['oui' => $t['partage'] ? '' : 1], $t['partage'] ? '' : 'bouton') . '</p>');
+            if ($k === 2 && !$t['banni'] && $t['steam']) { $c .= '<h2>Rôle</h2><form method="post" action="index.php" class="roles"><input type="hidden" name="garde" value="' . h($_SESSION['garde']) . '"><input type="hidden" name="faire" value="role"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="vers" value="' . h($v['vers']) . '">'; $est = $t['admin'] ? 'admin' : ($t['modo'] ? 'modo' : 'membre');
+                foreach (['membre' => ['Simple membre', 'Télécharge, roule, et partage si vous l\'autorisez.'], 'modo' => ['Modérateur', 'Autorise le partage, bannit les membres, retire des temps et des rallyes.'], 'admin' => ['Administrateur', 'Comme vous : il change aussi les rôles, remet à zéro et supprime des comptes.']] as $x => [$nom, $quoi]) $c .= '<label class="coche"><input type="radio" name="role" value="' . $x . '"' . ($x === $est ? ' checked' : '') . '> <b>' . $nom . '</b><small>' . h($quoi) . '</small></label>';
+                $c .= '<button>Changer son rôle</button></form>'; }
+            $c .= '<h2>' . ($t['banni'] ? 'Banni' : 'Bannir') . '</h2><p>' . ($t['banni'] ? 'Il ne peut plus entrer ni rien envoyer. Ses temps et ses rallyes sont cachés, pas effacés.' : 'Il ne pourra plus entrer ni rien envoyer, même avec l\'invitation. Ses temps et ses rallyes seront cachés ; ils reviennent si vous le réactivez.') . '</p><p>' . bouton('bannir', $t['banni'] ? 'Réactiver' : 'Bannir', $v + ['oui' => $t['banni'] ? '' : 1], $t['banni'] ? '' : 'danger') . '</p>';
+        }
+        if ($r) { $c .= '<h2>Ses rallyes en ligne</h2><table>'; foreach ($r as $x) $c .= '<tr><td>' . h($x['nom']) . '<small>Version ' . (int) $x['version'] . ', ' . jour($x['maj']) . ', ' . octets((int) $x['octets']) . '</small></td><td class="fin">' . bouton('rallye', 'Retirer du site', ['id' => $x['id'], 'vers' => $v['vers']]) . '</td></tr>'; $c .= '</table>'; }
+        if ($k === 2) $c .= '<h2>Sans retour possible</h2><details><summary>Remettre ses statistiques à zéro</summary><p>Efface du site ses ' . $n . ' temps, dans tous les classements. Son compte et ses rallyes restent. Les temps gardés sur son PC ne bougent pas.</p>' . case_pseudo($t, 'zero', 'Remettre à zéro') . '</details>'
+            . '<details><summary>Supprimer son compte</summary><p>Efface son compte, ses temps et ses rallyes. Avec l\'invitation, il pourra se réinscrire : pour l\'en empêcher, bannissez-le sans supprimer son compte.</p>' . case_pseudo($t, 'supprimer', 'Supprimer définitivement') . '</details>';
+        page($t['pseudo'], $c, $moi);
+    }
+    if ($p === 'championnats') ch_liste_page($moi);
+    if ($p === 'championnat') ch_page((int) ($_GET['id'] ?? 0), $moi);
+    if ($p === 'chgerer') { if (!$moi) aller(lien('entrer')); ch_gerer_page((int) ($_GET['id'] ?? 0), $moi); }
     if ($p === 'compte' && $moi) {
-        $c = '<h1>' . h($moi['pseudo']) . '</h1><p><a href="' . lien('pilote', ['id' => $moi['id']]) . '">Mes statistiques</a></p>'; $mon = (int) $moi['id'];
+        $c = '<h1>' . h($moi['pseudo']) . '</h1><p><a href="' . lien('pilote', ['id' => $moi['id']]) . '">Mes statistiques</a></p><p class="doux">' . role($moi) . '. ' . (peut_partager($moi) ? 'Vous pouvez partager des spéciales et des rallyes.' : 'Vous ne pouvez pas encore partager de spéciales : demandez-le à un administrateur ou à un modérateur.') . '</p>'; $mon = (int) $moi['id'];
         $j = tous('SELECT * FROM jetons WHERE compte = ? ORDER BY vu DESC', [$mon]); $c .= '<h2>PC reliés</h2>' . ($j ? '<table>' : '<p class="doux">Aucun. Dans le launcher, onglet « En ligne » : « Se connecter avec Steam ».</p>');
         foreach ($j as $t) $c .= '<tr><td>' . h($t['nom']) . '<small>Vu le ' . jour($t['vu']) . '</small></td><td class="fin">' . bouton('couper', 'Couper', ['id' => $t['id']]) . '</td></tr>'; $c .= $j ? '</table>' : '';
         $r = tous('SELECT * FROM rallyes WHERE compte = ? AND fichier <> \'\' ORDER BY maj DESC', [$mon]); $c .= '<h2>Mes rallyes en ligne</h2>' . ($r ? '<table>' : '<p class="doux">Aucun.</p>'); foreach ($r as $t) $c .= '<tr><td>' . h($t['nom']) . '<small>Version ' . (int) $t['version'] . ', ' . jour($t['maj']) . '</small></td><td class="fin">' . bouton('rallye', 'Retirer du site', ['id' => $t['id']]) . '</td></tr>'; $c .= $r ? '</table>' : '';
         if ($chef) {
             if (trim((string) config('invitation')) !== '') $c .= '<h2>Inviter vos copains</h2><p>Envoyez-leur cette adresse. Collée dans le launcher ou ouverte dans un navigateur, elle évite de taper le code :</p><p class="adresse">' . h(adresse() . '?i=' . rawurlencode(trim((string) config('invitation')))) . '</p>';
-            $s = tous('SELECT c.*, p.pseudo, o.nom AS speciale FROM chronos c JOIN comptes p ON p.id = c.compte JOIN routes o ON o.id = c.route WHERE c.signale > 0 ORDER BY c.signale DESC LIMIT 100'); $c .= '<h2>Administration : temps signalés</h2>' . ($s ? '<table>' : '<p class="doux">Aucun.</p>');
-            foreach ($s as $t) $c .= '<tr><td><b>' . h($t['pseudo']) . '</b><small>' . h($t['speciale']) . ', ' . h($t['voiturenom']) . '</small></td><td class="ms">' . temps((int) $t['ms']) . '</td><td class="fin">' . bouton('garder', 'Garder', ['id' => $t['id']]) . bouton('chrono', 'Supprimer', ['id' => $t['id']]) . '</td></tr>'; $c .= $s ? '</table>' : '';
-            $c .= '<h2>Administration : pilotes</h2><table>'; foreach (tous('SELECT * FROM comptes ORDER BY cree DESC LIMIT 500') as $t) $c .= '<tr><td>' . h($t['pseudo']) . '<small>' . ($t['admin'] ? 'Administrateur' : 'Inscrit le ' . jour($t['cree'])) . ($t['banni'] ? ', suspendu' : '') . '</small></td><td class="fin">' . ($t['admin'] ? '' : bouton('bannir', $t['banni'] ? 'Réactiver' : 'Suspendre', ['id' => $t['id']])) . '</td></tr>'; $c .= '</table>';
         }
         $c .= '<h2>Steam</h2><p>Vous entrez avec Steam, et votre pseudo suit celui de Steam.</p>';
         if (anciens_comptes()) $c .= '<details><summary>J\'avais un compte avec mot de passe</summary><p>Reprenez-le une fois : vos chronos et vos rallyes reviennent, et le mot de passe ne servira plus.</p>' . formulaire('reunir', champ('pseudo', 'Son pseudo', 'text', 'username') . champ('passe', 'Son mot de passe', 'password', 'current-password'), 'Reprendre ce compte') . '</details>';
@@ -205,7 +247,7 @@ try {
     $l = rallyes(); $c = '<h1>Rallyes à télécharger</h1>';
     if (!$l) $c .= '<p class="doux">Aucun rallye pour l\'instant. Dans le launcher : En ligne, puis « Partager ».</p>';
     foreach ($l as $r) {
-        $c .= '<article><header><div><h2>' . h($r['nom']) . '</h2><p class="doux">Partagé par ' . h($r['pseudo']) . ($r['version'] > 1 ? ', version ' . (int) $r['version'] . ', mise à jour le ' : ' le ') . jour($r['maj']) . '</p>' . ($r['origine'] ? '<p class="doux">D\'après « ' . h($r['origine']) . ' »' . ($r['origine_de'] ? ' de ' . h($r['origine_de']) : '') . '</p>' : '') . '<p class="doux">' . ($r['pret'] ? 'Prêt à rouler : prenez-le dans le launcher, ou déposez-y le zip.' : 'Tracé seul : à fabriquer dans le générateur.') . '</p>' . ($r['quoi'] !== '' ? '<p class="quoi">' . h($r['quoi']) . '</p>' : '') . '</div><div>' . ($chef ? bouton('rallye', 'Retirer', ['id' => $r['id']]) : '') . '<a class="bouton" href="' . lien('zip', ['id' => $r['id']]) . '">Télécharger (' . octets((int) $r['octets']) . ')</a></div></header><ul class="routes">';
+        $c .= '<article><header><div><h2>' . h($r['nom']) . '</h2><p class="doux">Partagé par ' . h($r['pseudo']) . ($r['version'] > 1 ? ', version ' . (int) $r['version'] . ', mise à jour le ' : ' le ') . jour($r['maj']) . '</p>' . ($r['origine'] ? '<p class="doux">D\'après « ' . h($r['origine']) . ' »' . ($r['origine_de'] ? ' de ' . h($r['origine_de']) : '') . '</p>' : '') . '<p class="doux">' . ($r['pret'] ? 'Prêt à rouler : prenez-le dans le launcher, ou déposez-y le zip.' : 'Tracé seul : à fabriquer dans le générateur.') . '</p>' . ($r['quoi'] !== '' ? '<p class="quoi">' . h($r['quoi']) . '</p>' : '') . '</div><div>' . ($equipe ? bouton('rallye', 'Retirer', ['id' => $r['id']]) : '') . '<a class="bouton" href="' . lien('zip', ['id' => $r['id']]) . '">Télécharger (' . octets((int) $r['octets']) . ')</a></div></header><ul class="routes">';
         foreach ($r['routes'] as $o) { $m = classement((int) $o['id'])[0] ?? null; $c .= '<li><a href="' . lien('route', ['id' => $o['id']]) . '">' . trace($o['trace'], 60, 46) . '<span><b>' . h($o['nom']) . '</b><small>' . h(mb_strtolower($o['variante'])) . ', ' . km($o['km']) . '</small>' . (isset($r['notes'][$o['nom']]) ? etoiles($r['notes'][$o['nom']][0]) : '') . '</span>' . ($m ? '<span class="ms">' . temps((int) $m['ms']) . '<small>' . h($m['pseudo']) . '</small></span>' : '<span class="doux">Pas de temps</span>') . '</a></li>'; }
         $c .= '</ul></article>';
     }

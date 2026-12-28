@@ -67,3 +67,4 @@ tbody tr:hover td { background: #ffffff06; } .cote tbody tr:hover td { backgroun
 #quelles { display: grid; gap: 9px; margin: 14px 0; }
 #exporter { border: 1px solid var(--bord); border-radius: 8px; padding: 14px 16px; margin-top: 14px; display: grid; gap: 12px; justify-items: start; } #exporter h3 { margin: 0; } #exporter p { margin-top: 5px; }
 #prepa { max-width: 560px; text-align: left; } #prepa ul { margin: 14px 0; padding-left: 20px; display: grid; gap: 8px; } #prepa p { margin-top: 10px; } #prepa .coche { margin-top: 10px; }
+.championnat h3 { margin: 20px 0 4px; } .championnat h3 span { font-weight: 400; margin-left: 10px; } .voiturech { align-items: center; margin: 12px 0; }

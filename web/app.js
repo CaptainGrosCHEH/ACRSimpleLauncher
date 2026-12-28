@@ -212,6 +212,7 @@ const VUES = {
       site, el("button", { className: "lien", onclick: () => confirm("Se déconnecter du site sur ce PC ? Vos chronos déjà envoyés y restent.") && oser(async () => { await api("enligne/couper"); v.rallyes = null; }) }, "Se déconnecter"));
   },
   rallyes() { return mesRallyes(); },
+  championnats() { return championnats(); },
   reglages() {
     const p = v.sous.reglages, tetes = onglets("reglages", [["launcher", "Launcher"], ["affichage", "Affichage du jeu"], ["copies", "Sauvegardes"], ["volant", "Volant et pédales"]]);
     if (p !== "launcher") return el("div", { className: "plein" }, tetes, { affichage, copies, volant }[p]());
@@ -226,6 +227,29 @@ const VUES = {
       el("p", { className: "doux petit" }, `ACR Simple Launcher ${v.etat.version}, projet non officiel. Le lancement direct utilise ACR Map Generator (icq4ever). Spéciales du jeu, livrées et résultats : d'après ACR Daily (Ngoc Khanh Nguyen, licence MIT).`));
   },
 };
+// ---------- les championnats du site ----------
+const dateCh = (s) => new Date(s * 1000).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+function championnats() {
+  if (!v.ch) { const w = v.ch = { chargement: true }; api("championnats").then((r) => r, (x) => ({ erreur: x.message })).then((r) => { if (v.ch !== w) return; v.ch = r; if (v.onglet === "championnats") dessiner(); }); }
+  const l = v.ch.championnats, bloque = v.etat.occupe || v.etat.ouvert, voir = (id) => oser(() => api("enligne/ouvrir", { championnat: id }));
+  const permises = (c) => (c.voitures.length ? v.d.voitures.filter((x) => c.voitures.includes(x.id)) : v.d.voitures);
+  const uneEtape = (c, m, e) => {
+    const s = v.d.speciales.find((x) => x.variantes.some((y) => y.row === e.piste)), voiture = v.voitureCh?.[c.id] ?? (permises(c).some((x) => x.id === v.choix.voiture) ? v.choix.voiture : permises(c)[0]?.id), nom = `${e.nom}${e.variante !== "Complète" ? ` (${e.variante})` : ""}`;
+    const rouler = () => { v.choix.row = e.piste; if (voiture) v.choix.voiture = voiture; aller("rouler"); };
+    const essai = () => confirm(`Votre essai pour « ${c.nom} »\n\n${nom}, ${nomVoiture(voiture)}\nCiel clair, 10 h, route sèche.\n\nVous n'en avez qu'un. Il est consommé dès que vous vous élancez : recommencer ou quitter, c'est un abandon. Gardez le launcher ouvert.`) && oser(() => siPret(() => api("championnat/essai", { etape: e.id, piste: e.piste, route: e.route, voiture })));
+    const etat = e.ms ? [el("b", { className: "ms" }, temps(e.ms)), el("div", { className: "doux petit" }, `${e.place === 1 ? "1er" : `${e.place}e`} sur ${e.pilotes}, ${e.points} point${e.points > 1 ? "s" : ""}`)] : e.essai ? el("span", { className: "doux" }, e.essai === "parti" ? "Essai sans temps" : "Essai fait, il ne compte pas") : el("span", { className: "doux" }, m.finie ? "Pas de temps" : "À faire");
+    return el("tr", {}, el("td", {}, nom, el("div", { className: "doux petit" }, `${e.rallye}, ${km(e.km)}`)), el("td", {}, etat), el("td", { className: "fin" },
+      !m.ouverte || !c.inscrit || c.exclu ? null : !s ? el("button", { onclick: () => aller("enligne"), disabled: !e.enligne }, e.enligne ? "À télécharger dans « En ligne »" : "Plus en ligne") : c.unique ? [el("button", { className: "lien", onclick: rouler }, "S'entraîner"), !e.essai && el("button", { className: "jaune essai", disabled: bloque || !voiture, onclick: essai }, "Faire mon essai")] : el("button", { onclick: rouler }, "Rouler")));
+  };
+  return el("div", { className: "plein" }, el("div", { className: "tete", style: "margin-bottom:22px" }, el("div", {}, el("h1", {}, "Championnats"), el("p", { className: "doux" }, "Ils se créent et se gèrent sur le site. Ici, on s'inscrit et on roule.")), el("button", { onclick: () => voir(0) }, "Créer ou gérer sur le site")),
+    v.ch.erreur ? el("p", { className: "doute" }, v.ch.erreur) : !l ? el("p", { className: "doux" }, "Chargement…") : !l.length ? el("p", { className: "doux" }, "Aucun championnat ouvert pour l'instant.") : l.map((c) => {
+      const p = permises(c), choix = el("select", { "aria-label": "Votre voiture", onchange: (x) => { v.voitureCh = { ...v.voitureCh, [c.id]: x.target.value }; dessiner(); } }, p.map((x) => el("option", { value: x.id, selected: x.id === (v.voitureCh?.[c.id] ?? v.choix.voiture) }, `${x.make} ${x.name}`))), finie = c.manches.every((m) => m.finie);
+      return el("section", { className: "championnat" }, el("div", { className: "tete" }, el("div", {}, el("h2", {}, c.nom), el("p", { className: "doux petit" }, `${c.organisateur ? `Par ${c.organisateur}. ` : ""}${c.unique ? "Un seul essai par spéciale" : "Le meilleur temps compte"}. ${c.pilotes} pilote${c.pilotes > 1 ? "s" : ""}.${c.place ? ` Vous êtes ${c.place === 1 ? "1er" : `${c.place}e`} avec ${c.points} point${c.points > 1 ? "s" : ""}.` : ""}`)),
+          el("div", { className: "barre" }, c.exclu ? el("span", { className: "doute" }, "Vous en avez été exclu") : !c.inscrit && !finie && el("button", { className: "jaune inscrire", onclick: () => oser(async () => { await api("championnat/inscrire", { id: c.id }); v.ch = null; dessiner(); }) }, "M'inscrire"), el("button", { className: "lien", onclick: () => voir(c.id) }, "Classement"))),
+        c.inscrit && !finie && (p.length ? el("label", { className: "barre voiturech" }, c.voitures.length === 1 ? "Voiture imposée" : "Votre voiture", choix) : el("p", { className: "doute" }, "Aucune des voitures permises n'est dans votre jeu.")),
+        c.manches.map((m) => [el("h3", {}, m.nom, el("span", { className: "doux petit" }, m.finie ? "  terminée" : m.ouverte ? `  jusqu'au ${dateCh(m.fin)}` : `  à partir du ${dateCh(m.debut)}`)), el("table", {}, el("tbody", {}, m.etapes.map((e) => uneEtape(c, m, e))))]));
+    }));
+}
 // une spéciale d'un autre auteur est arrivée ou partie : le menu du jeu est à refaire
 const apres = (speciale) => speciale && v.d.installees.some((x) => x.actif) ? api("mods/reunir") : null;
 function gestion() {
@@ -408,7 +432,7 @@ async function exporter(x, cible) { const b = await api("mods/exporter", cible),
 async function neuve() {
   v.message = ""; try { await api("launcher/maj"); } catch (e) { v.message = "!" + e.message; } bandeau();
 }
-function aller(o) { v.onglet = o; v.message = ""; dessiner(); bandeau(); }
+function aller(o) { v.onglet = o; if (o === "championnats") v.ch = null; v.message = ""; dessiner(); bandeau(); }
 function bandeau() {
   const e = v.etat, m = v.message || (e.erreur ? "!" + e.erreur : "") || (e.occupe ? e.etape : "") || (e.ouvert && e.direct && v.onglet !== "rouler" ? `Chrono en cours : ${temps(+e.direct)}${e.ecart == null ? "" : ` (${signe(e.ecart).slice(0, -2)} s sur votre record)`}` : "") || e.avis || (v.d.speciales.length ? (e.problemes || [])[0] : "") || "";
   if (e.avis === "MAJ") { v.parti = true; $("bandeau").hidden = false; $("bandeau").className = ""; $("bandeau").textContent = "Le launcher se met à jour et se rouvre tout seul. Vous pouvez fermer cette fenêtre."; setTimeout(() => window.close(), 3000); return; }
@@ -416,7 +440,8 @@ function bandeau() {
   direct(); const b = $("bandeau"); b.hidden = !m; b.textContent = m.replace(/^!/, ""); b.className = m[0] === "!" ? "erreur" : "";
 }
 function dessiner() {
-  $("onglets").replaceChildren(...[["rouler", "Rouler"], ["rallyes", "Mes rallyes"], ["chronos", "Chronos"], ["enligne", v.etat.enligne?.majs?.length ? `En ligne (${v.etat.enligne.majs.length})` : "En ligne"], ["mods", "Spéciales et mods"], ["reglages", "Réglages"]].map(([k, t]) => el("button", { role: "tab", "aria-selected": String(v.onglet === k), onclick: () => aller(k) }, t)));
+  if (v.onglet === "championnats" && !v.etat.enligne?.relie) v.onglet = "enligne";
+  $("onglets").replaceChildren(...[["rouler", "Rouler"], ["rallyes", "Mes rallyes"], ["chronos", "Chronos"], v.etat.enligne?.relie && ["championnats", "Championnats"], ["enligne", v.etat.enligne?.majs?.length ? `En ligne (${v.etat.enligne.majs.length})` : "En ligne"], ["mods", "Spéciales et mods"], ["reglages", "Réglages"]].filter(Boolean).map(([k, t]) => el("button", { role: "tab", "aria-selected": String(v.onglet === k), onclick: () => aller(k) }, t)));
   const haut = [...document.querySelectorAll(".rouler > *")].map((x) => x.scrollTop), actif = document.activeElement?.id;
   $("page").replaceChildren(VUES[v.onglet]());
   document.querySelectorAll(".rouler > *").forEach((x, i) => (x.scrollTop = haut[i] || 0)); if (actif) $(actif)?.focus();
@@ -434,14 +459,15 @@ function feter(n) {
   const ref = autres.filter((c) => c.passages).sort((a, b) => a.ms - b.ms)[0], detail = n.passages && !n.doute && ref ? comparaison(n, ref, trajetDe(n.row), n.km || n.metres / 1000, "Avant").filter(Boolean) : [];
   $("fini").className = detail.length ? "large" : "";
   $("fini").replaceChildren(el("p", { className: "doux" }, titreSp(n)), el("div", { className: "grand" }, temps(n.ms)), el("p", {}, titreVo(n)),
+    ...(n.essai ? [el("p", { className: n.doute ? "doute" : "gagne" }, n.doute ? `Votre essai (${n.championnat}) n'a pas de temps valable. L'organisateur peut vous le redonner.` : `C'est votre essai pour « ${n.championnat} » : il part sur le site.`)] : []),
     el("p", { style: "margin-top:10px" }, n.doute ? `Non classé : ${n.doute}` : mieux == null ? "Premier temps avec cette voiture." : n.ms < mieux ? `Nouveau record, ${((mieux - n.ms) / 1000).toFixed(3).replace(".", ",")} s de mieux.` : `À ${((n.ms - mieux) / 1000).toFixed(3).replace(".", ",")} s de votre meilleur temps.`), ...detail,
     el("button", { onclick: () => $("fini").close() }, "Fermer"));
   if (!$("fini").open) $("fini").showModal(); $("fini").scrollTop = 0;
 }
 async function sonder() {
   const avant = v.etat; v.etat = await api("etat");
-  if (JSON.stringify(avant.enligne) !== JSON.stringify(v.etat.enligne)) { v.web = {}; if (avant.enligne?.attente !== v.etat.enligne.attente) { v.d = await api("donnees"); v.d.speciales.sort((a, b) => !!a.officielle - !!b.officielle); } v.rallyes = null; if (v.onglet === "enligne" && document.activeElement?.tagName !== "INPUT" || v.onglet === "rouler") dessiner(); }
-  if (v.etat.nouveau) { await relire(); feter(v.etat.nouveau); await api("chrono/vu"); }
+  if (JSON.stringify(avant.enligne) !== JSON.stringify(v.etat.enligne)) { v.web = {}; if (avant.enligne?.attente !== v.etat.enligne.attente) { v.d = await api("donnees"); v.d.speciales.sort((a, b) => !!a.officielle - !!b.officielle); } v.rallyes = null; v.ch = null; if ((v.onglet === "enligne" || v.onglet === "championnats") && document.activeElement?.tagName !== "INPUT" || v.onglet === "rouler") dessiner(); }
+  if (v.etat.nouveau) { v.ch = null; setTimeout(() => { v.ch = null; if (v.onglet === "championnats") dessiner(); }, 5000); await relire(); feter(v.etat.nouveau); await api("chrono/vu"); }
   else if (["occupe", "ouvert", "etape", "faites"].some((k) => avant[k] !== v.etat[k])) { if (avant.faites !== v.etat.faites) { if (v.onglet === "enligne") v.rallyes = null; await relire(); } else if (v.onglet !== "reglages") dessiner(); }
 }
 (async () => {

@@ -54,7 +54,7 @@ function db(): PDO
     $o = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false];
     if ($m) { $b = new PDO("mysql:host={$m['hote']};dbname={$m['base']};charset=utf8mb4", $m['utilisateur'], $m['motdepasse'], $o); $id = 'INTEGER PRIMARY KEY AUTO_INCREMENT'; $long = 'MEDIUMTEXT'; $fin = ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'; }
     else { $b = new PDO('sqlite:' . DONNEES . '/' . secret() . '.v2.sqlite', null, null, $o); $b->exec('PRAGMA busy_timeout=5000'); $b->exec('PRAGMA journal_mode=WAL'); $id = 'INTEGER PRIMARY KEY AUTOINCREMENT'; $long = 'TEXT'; $fin = ''; }
-    $temoin = DONNEES . '/' . secret() . '.v6' . ($m ? 'm' : 's');
+    $temoin = DONNEES . '/' . secret() . '.v8' . ($m ? 'm' : 's');
     if (!is_file($temoin)) {
         foreach ([
             "comptes (id $id, pseudo VARCHAR(24) NOT NULL, cle VARCHAR(190) NOT NULL UNIQUE, passe VARCHAR(255) NOT NULL, admin INTEGER NOT NULL, banni INTEGER NOT NULL DEFAULT 0, oubli VARCHAR(64) NOT NULL DEFAULT '', oubli_fin INTEGER NOT NULL DEFAULT 0, cree INTEGER NOT NULL)",
@@ -67,11 +67,20 @@ function db(): PDO
             "notes (rallye INTEGER NOT NULL, nom VARCHAR(120) NOT NULL, compte INTEGER NOT NULL, note INTEGER NOT NULL, PRIMARY KEY (rallye, nom, compte))",
             "versions (rallye INTEGER NOT NULL, version INTEGER NOT NULL, quoi VARCHAR(400) NOT NULL, quand INTEGER NOT NULL, PRIMARY KEY (rallye, version))",
             "liens (code CHAR(8) PRIMARY KEY, secret CHAR(64) NOT NULL UNIQUE, nom VARCHAR(60) NOT NULL, compte INTEGER, cree INTEGER NOT NULL)",
+            "championnats (id $id, nom VARCHAR(80) NOT NULL, mot TEXT NOT NULL, mode VARCHAR(10) NOT NULL, points VARCHAR(400) NOT NULL, voitures TEXT NOT NULL, compte INTEGER NOT NULL, etat VARCHAR(10) NOT NULL, reponse VARCHAR(300) NOT NULL, cree INTEGER NOT NULL)",
+            "manches (id $id, championnat INTEGER NOT NULL, nom VARCHAR(80) NOT NULL, debut INTEGER NOT NULL, fin INTEGER NOT NULL)",
+            "etapes (id $id, manche INTEGER NOT NULL, route INTEGER NOT NULL, points VARCHAR(400) NOT NULL)",
+            "inscrits (championnat INTEGER NOT NULL, compte INTEGER NOT NULL, exclu INTEGER NOT NULL, quand INTEGER NOT NULL, PRIMARY KEY (championnat, compte))",
+            "tentatives (id $id, etape INTEGER NOT NULL, compte INTEGER NOT NULL, jeton CHAR(64) NOT NULL UNIQUE, voiture VARCHAR(60) NOT NULL, reserve INTEGER NOT NULL, parti INTEGER NOT NULL, chrono INTEGER NOT NULL, UNIQUE (etape, compte))",
+            "ecartes (championnat INTEGER NOT NULL, chrono INTEGER NOT NULL, PRIMARY KEY (championnat, chrono))",
             "essais (quoi VARCHAR(90) NOT NULL, quand INTEGER NOT NULL)",
         ] as $t) $b->exec("CREATE TABLE IF NOT EXISTS $t$fin");
         try { $b->exec('ALTER TABLE chronos ADD COLUMN passages TEXT'); } catch (PDOException $e) { $b->query('SELECT passages FROM chronos LIMIT 1'); }   // déjà là
         try { $b->exec('ALTER TABLE comptes ADD COLUMN steam VARCHAR(20)'); } catch (PDOException $e) { $b->query('SELECT steam FROM comptes LIMIT 1'); }
         foreach (['liens' => 'ip CHAR(64)', 'routes' => 'compte INTEGER', 'rallyes' => 'pret INTEGER'] as $t => $col) try { $b->exec("ALTER TABLE $t ADD COLUMN $col"); } catch (PDOException $e) { $b->query('SELECT ' . explode(' ', $col)[0] . " FROM $t LIMIT 1"); }
+        // les droits : modo et admin s'ajoutent ; partage, pour envoyer des rallyes. Ceux qui en avaient déjà en ligne gardent ce droit
+        try { $b->exec('ALTER TABLE comptes ADD COLUMN modo INTEGER NOT NULL DEFAULT 0'); } catch (PDOException $e) { $b->query('SELECT modo FROM comptes LIMIT 1'); }
+        try { $b->exec('ALTER TABLE comptes ADD COLUMN partage INTEGER NOT NULL DEFAULT 0'); $b->exec("UPDATE comptes SET partage = 1 WHERE id IN (SELECT compte FROM rallyes WHERE fichier <> '')"); } catch (PDOException $e) { $b->query('SELECT partage FROM comptes LIMIT 1'); }
         try { $b->exec('CREATE UNIQUE INDEX comptes_steam ON comptes (steam)'); } catch (PDOException $e) {}
         foreach (['chronos_route' => 'chronos (route)', 'chronos_compte' => 'chronos (compte)', 'essais_quoi' => 'essais (quoi)'] as $n => $s) { try { $b->exec("CREATE INDEX $n ON $s"); } catch (PDOException $e) {} }
         file_put_contents($temoin, '');
@@ -123,8 +132,39 @@ function ancien_compte($pseudo, $passe): array
     // même durée, que le pseudo existe ou non
     $bon = password_verify(is_string($passe) ? substr($passe, 0, 72) : '', $c && $c['passe'] !== '' ? $c['passe'] : '$2y$10$usesomesillystringforeH1sFHzOfqLKzqDDLJ9UqKJLbXLpk9m2');
     if (!$c || $c['passe'] === '' || !$bon) throw new Refus('Pseudo ou mot de passe incorrect.');
-    if ($c['banni']) throw new Refus('Ce compte a été suspendu sur ce site.');
+    if ($c['banni']) throw new Refus('Ce compte a été banni de ce site.');
     return $c;
+}
+
+// ---------- les droits : membre, modérateur, administrateur ----------
+function equipe(?array $c): bool { return $c && ($c['admin'] || $c['modo']); }
+function role(array $c): string { return $c['admin'] ? 'Administrateur' : ($c['modo'] ? 'Modérateur' : 'Membre'); }
+/** L'équipe partage toujours ; un membre, seulement si on le lui a permis */
+function peut_partager(array $c): bool { return equipe($c) || $c['partage']; }
+function exiger_partage(array $c): void { if (!peut_partager($c)) throw new Refus("Vous n'avez pas encore le droit de partager des spéciales sur ce site : demandez-le à un administrateur ou à un modérateur. Vos chronos, eux, partent normalement."); }
+/** Le premier administrateur : aucun autre ne peut le toucher, donc le site a toujours quelqu'un pour le tenir */
+function fondateur(): int { return (int) (un('SELECT MIN(id) AS n FROM comptes WHERE admin = 1')['n'] ?? 0); }
+/** Ce que $moi peut faire à ce compte : 0 rien, 1 le partage et le bannissement, 2 tout */
+function pouvoir(array $moi, array $c): int
+{
+    if ((int) $c['id'] === (int) $moi['id'] || (int) $c['id'] === fondateur()) return 0;
+    return $moi['admin'] ? 2 : ($moi['modo'] && !equipe($c) ? 1 : 0);
+}
+/** Le compte sur lequel agir, si $moi en a le droit */
+function cible(array $moi, int $id, int $il_faut): array
+{
+    $c = un('SELECT * FROM comptes WHERE id = ?', [$id]); if (!equipe($moi)) throw new Refus("Cette page est réservée à l'équipe du site.");
+    if (!$c) throw new Refus("Ce membre n'est plus sur le site."); if (pouvoir($moi, $c) < $il_faut) throw new Refus("Vous n'avez pas le droit de faire cela sur ce compte.");
+    return $c;
+}
+/** Le compte et tout ce qu'il avait envoyé. Le nom de ses rallyes reste réservé */
+function supprimer_compte(int $id): void
+{
+    foreach (tous('SELECT * FROM rallyes WHERE compte = ?', [$id]) as $r) retirer_rallye($r);
+    q("UPDATE rallyes SET compte = 0, nom = '' WHERE compte = ?", [$id]); foreach (['chronos', 'jetons', 'notes', 'liens'] as $t) q("DELETE FROM $t WHERE compte = ?", [$id]);
+    q('UPDATE championnats SET compte = 0 WHERE compte = ?', [$id]); foreach (['inscrits', 'tentatives'] as $t) q("DELETE FROM $t WHERE compte = ?", [$id]);   // ses championnats restent, tenus par l'équipe
+    foreach (glob(DONNEES . '/' . secret() . "-envoi-$id-*.part") ?: [] as $f) @unlink($f);
+    q('DELETE FROM comptes WHERE id = ?', [$id]);
 }
 function anciens_comptes(): bool { return (bool) un('SELECT id FROM comptes WHERE steam IS NULL LIMIT 1'); }
 function code(int $n): string { $c = ''; for ($i = 0; $i < $n; $i++) $c .= 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[random_int(0, 31)]; return $c; }
@@ -347,8 +387,9 @@ function lire_page(string $url): string
 function reunir_comptes(array $garde, array $part): void
 {
     $a = (int) $garde['id']; $b = (int) $part['id']; $steam = $part['steam'];
-    foreach (['chronos', 'rallyes', 'jetons'] as $t) q("UPDATE $t SET compte = ? WHERE compte = ?", [$a, $b]); q('DELETE FROM notes WHERE compte = ?', [$b]); q('DELETE FROM comptes WHERE id = ?', [$b]);
-    q("UPDATE comptes SET steam = ?, passe = '', admin = ? WHERE id = ?", [$steam, $garde['admin'] || $part['admin'] ? 1 : 0, $a]);
+    foreach (['inscrits', 'tentatives'] as $t) { try { q("UPDATE $t SET compte = ? WHERE compte = ?", [$a, $b]); } catch (PDOException $e) { q("DELETE FROM $t WHERE compte = ?", [$b]); } }
+    foreach (['chronos', 'rallyes', 'jetons', 'championnats'] as $t) q("UPDATE $t SET compte = ? WHERE compte = ?", [$a, $b]); q('DELETE FROM notes WHERE compte = ?', [$b]); q('DELETE FROM comptes WHERE id = ?', [$b]);
+    q("UPDATE comptes SET steam = ?, passe = '', admin = ?, modo = ?, partage = ? WHERE id = ?", [$steam, $garde['admin'] || $part['admin'] ? 1 : 0, $garde['modo'] || $part['modo'] ? 1 : 0, $garde['partage'] || $part['partage'] ? 1 : 0, $a]);
 }
 function poster(string $url, array $champs): string
 {

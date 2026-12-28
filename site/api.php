@@ -3,6 +3,7 @@
 // garde que l'empreinte.
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
+require __DIR__ . '/championnats.php';
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 
@@ -12,7 +13,7 @@ function pilote(): array
     $j = $_SERVER['HTTP_X_JETON'] ?? '';
     $p = preg_match('/^[0-9a-f]{64}$/D', $j) ? un('SELECT p.*, t.id AS jeton, t.vu FROM jetons t JOIN comptes p ON p.id = t.compte WHERE t.hache = ? AND p.steam IS NOT NULL', [hash('sha256', $j)]) : null;
     if (!$p) rendre(['erreur' => "Ce PC n'est plus connecté au site : reconnectez-vous avec Steam.", 'delie' => true], 401);
-    if ($p['banni']) throw new Refus('Ce compte a été suspendu sur ce site.');
+    if ($p['banni']) throw new Refus('Ce compte a été banni de ce site.');
     if ($p['vu'] < time() - 300) q('UPDATE jetons SET vu = ? WHERE id = ?', [time(), $p['jeton']]);
     return $p;
 }
@@ -30,7 +31,7 @@ try {
     $a = (string) ($_GET['a'] ?? '');
     if ($a !== 'bonjour' && $a !== 'zip' && ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') rendre(['erreur' => 'Demande refusée.'], 405);
     switch ($a) {
-        case 'bonjour': rendre(['site' => 'acr-simple-launcher', 'version' => 5, 'morceaux' => true, 'taille' => taille_max(), 'steam' => true, 'nom' => config('nom'), 'invitation' => trim((string) config('invitation')) !== '']);
+        case 'bonjour': rendre(['site' => 'acr-simple-launcher', 'version' => 6, 'championnats' => true, 'morceaux' => true, 'taille' => taille_max(), 'steam' => true, 'nom' => config('nom'), 'invitation' => trim((string) config('invitation')) !== '']);
 
         // avec Steam : le launcher demande un code, le pilote le confirme sur le site, le launcher vient chercher son jeton
         case 'lien/debut':
@@ -41,7 +42,7 @@ try {
             $d = corps(2000); $l = un('SELECT * FROM liens WHERE secret = ? AND cree > ?', [hash('sha256', is_string($d['secret'] ?? null) ? $d['secret'] : ''), time() - 900]); if (!$l) throw new Refus('Ce code a expiré : recommencez.');
             if (!$l['compte']) rendre(['attente' => true]);
             if (q('DELETE FROM liens WHERE code = ?', [$l['code']])->rowCount() !== 1) throw new Refus('Ce code a déjà servi.');
-            $c = un('SELECT * FROM comptes WHERE id = ? AND banni = 0', [$l['compte']]); if (!$c) throw new Refus('Ce compte a été suspendu sur ce site.');
+            $c = un('SELECT * FROM comptes WHERE id = ? AND banni = 0', [$l['compte']]); if (!$c) throw new Refus('Ce compte a été banni de ce site.');
             $j = bin2hex(random_bytes(32)); q('INSERT INTO jetons (hache, compte, nom, cree, vu) VALUES (?,?,?,?,?)', [hash('sha256', $j), $c['id'], $l['nom'], time(), time()]); rendre(['jeton' => $j, 'pseudo' => $c['pseudo']]);
         case 'compte/sortir': q('DELETE FROM jetons WHERE id = ?', [pilote()['jeton']]); rendre([]);
 
@@ -59,7 +60,12 @@ try {
             if (!un('SELECT id FROM chronos WHERE cle = ?', [$cle])) q('INSERT INTO chronos (cle, compte, route, voiture, voiturenom, ms, remises, meteo, humidite, fait, recu, passages) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
                 [$cle, $p['id'], $o['id'], $d['voiture'], texte($d['voitureNom'] ?? '', 80, $d['voiture']), $ms, (int) nombre($d['remises'] ?? 0, 0, 10000, 'remises'), texte($d['meteo'] ?? '', 20), nombre($d['humidite'] ?? 0, 0, 1, 'humidité'), $d['date'], time(), lire_passages($d['passages'] ?? null, $ms)]);
             $rang = 0; foreach (classement((int) $o['id'], $d['voiture']) as $i => $c) if ((int) $c['compte'] === (int) $p['id']) $rang = $i + 1;
-            rendre(['rang' => $rang]);
+            $fait = isset($d['essai']) ? un('SELECT * FROM chronos WHERE cle = ? AND compte = ?', [$cle, $p['id']]) : null; $dit = $fait ? ch_arrive($p, $d['essai'], $fait) : '';
+            rendre(['rang' => $rang, 'essai' => $dit]);
+        case 'championnats': $p = pilote(); limite('championnats' . $p['id'], 600, 3600, 'Trop de demandes : réessayez plus tard.'); rendre(['championnats' => ch_pour_launcher($p)]);
+        case 'championnat/inscrire': $p = pilote(); $d = corps(2000); rendre(['nom' => ch_inscrire((int) ($d['id'] ?? 0), $p)]);
+        case 'essai': $p = pilote(); $d = corps(2000); rendre(ch_essai($p, (int) ($d['etape'] ?? 0), (string) ($d['voiture'] ?? ''), (int) ($d['route'] ?? 0)));
+        case 'essai/parti': $p = pilote(); $d = corps(2000); ch_parti($p, $d['jeton'] ?? ''); rendre([]);
         case 'classement':
             pilote(); $d = corps(2000); $o = un('SELECT id, piste FROM routes WHERE id = ?', [(int) ($d['route'] ?? 0)]); if (!$o) throw new Refus('Route inconnue du site.');
             rendre(['officielle' => officielle((int) $o['id'], $o['piste']), 'temps' => array_map(fn($c) => ['pseudo' => $c['pseudo'], 'voiture' => $c['voiture'], 'voitureNom' => $c['voiturenom'], 'ms' => (int) $c['ms'], 'remises' => (int) $c['remises'], 'date' => $c['fait'], 'passages' => $c['passages'] ? json_decode($c['passages']) : null], array_slice(classement((int) ($d['route'] ?? 0)), 0, 200))]);
@@ -67,12 +73,12 @@ try {
             $p = pilote(); try { limite('nom' . $p['id'], 1, 86400, ''); $p = suivre_steam($p); } catch (Refus $e) {}   // une fois par jour
             rendre(['pseudo' => $p['pseudo'], 'rallyes' => array_map(fn($r) => ['id' => (int) $r['id'], 'cle' => $r['cle'], 'version' => (int) $r['version'], 'origine' => $r['origine'], 'origineDe' => $r['origine_de'], 'nom' => $r['nom'], 'octets' => (int) $r['octets'], 'pret' => (bool) $r['pret'], 'date' => date('Y-m-d\TH:i:s', (int) $r['maj']), 'quoi' => $r['quoi'], 'pseudo' => $r['pseudo'], 'moi' => (int) $r['compte'] === (int) $p['id'], 'speciales' => array_map(fn($o) => ['nom' => $o['nom'], 'variante' => $o['variante'], 'km' => (float) $o['km'], 'trace' => $o['trace'], 'route' => (int) $o['id'], 'note' => $r['notes'][$o['nom']] ?? null], $r['routes'])], rallyes())]);
         case 'morceau': // un gros zip, morceau par morceau ; « rallye » le range ensuite
-            $p = pilote(); limite('morceau' . $p['id'], 6000, 86400, 'Trop d\'envois aujourd\'hui.');
+            $p = pilote(); exiger_partage($p); limite('morceau' . $p['id'], 6000, 86400, 'Trop d\'envois aujourd\'hui.');
             $envoi = (string) ($_SERVER['HTTP_X_ENVOI'] ?? ''); $debut = (string) ($_SERVER['HTTP_X_DEBUT'] ?? ''); if (!preg_match('/^[0-9a-f]{32}$/D', $envoi) || !preg_match('/^\d{1,12}$/D', $debut)) throw new Refus('Demande illisible.');
             $m = (string) file_get_contents('php://input', false, null, 0, MORCEAU_MAX + 1); if ($m === '' || strlen($m) > MORCEAU_MAX) throw new Refus('Morceau illisible.');
             rendre(['recu' => recevoir_morceau((int) $p['id'], $envoi, (int) $debut, $m)]);
         case 'rallye': // le zip est le corps, ou déjà arrivé par morceaux ; le reste, dans l'en-tête
-            $p = pilote(); limite('zip' . $p['id'], 40, 86400, 'Trop d\'envois aujourd\'hui.');
+            $p = pilote(); exiger_partage($p); limite('zip' . $p['id'], 40, 86400, 'Trop d\'envois aujourd\'hui.');
             $e = json_decode((string) base64_decode($_SERVER['HTTP_X_RALLYE'] ?? '', true), true); if (!is_array($e)) throw new Refus('Demande illisible.');
             foreach (glob(DONNEES . '/zip*') ?: [] as $f) if (@filemtime($f) < time() - 3600) @unlink($f);   // un envoi coupé net
             $envoi = $e['envoi'] ?? null; if ($envoi !== null && (!is_string($envoi) || !preg_match('/^[0-9a-f]{32}$/D', $envoi) || !is_file(chemin_envoi((int) $p['id'], $envoi)))) throw new Refus('L\'envoi s\'est perdu en route : recommencez.');

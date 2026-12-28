@@ -404,7 +404,7 @@ namespace AcrLauncher
             double heure = Math.Clamp(Nb(d["heure"], 10), 0, 23.99), eau = Math.Clamp(Nb(d["humidite"], 0), 0, 1);
             string jeu = Jeu() ?? throw new Refus("Assetto Corsa Rally est introuvable."), travail = Travail() ?? throw new APreparer("Pour ouvrir le jeu directement sur une spéciale, ce PC doit être préparé, une seule fois."), appli = Appli() ?? throw new APreparer("ACR Map Generator est introuvable : le lancement direct passe par lui.");
             PasLance();
-            _reglages["dernier"] = new JsonObject { ["row"] = row, ["voiture"] = voiture, ["meteo"] = meteo, ["heure"] = heure, ["humidite"] = eau }; Ecrire(F("reglages.json"), _reglages);
+            string essai = S(d["essai"]); if (essai == null) _reglages["dernier"] = new JsonObject { ["row"] = row, ["voiture"] = voiture, ["meteo"] = meteo, ["heure"] = heure, ["humidite"] = eau }; Ecrire(F("reglages.json"), _reglages);
             Tache("Préparation de la spéciale…", () =>
             {
                 var tout = Path.Combine(travail, "acr", "play", "sessions"); var sortie = Path.Combine(tout, DateTime.UtcNow.Ticks.ToString());
@@ -418,6 +418,7 @@ namespace AcrLauncher
                 var s = new JsonObject { ["row"] = row, ["id"] = S(sp["id"]), ["speciale"] = S(sp["nom"]), ["rallye"] = S(sp["rallye"]), ["variante"] = S(va["nom"]), ["km"] = Nb(va["km"], 0), ["voiture"] = voiture, ["voitureNom"] = $"{S(vo["make"])} {S(vo["name"])}", ["meteo"] = meteo, ["heure"] = heure, ["humidite"] = eau, ["version"] = Version(S(sp["ir"]) ?? "") };
                 if (S(d["manche"]) is string manche && Regex.IsMatch(manche, "^[0-9a-f]{12}:\\d{1,2}$")) s["manche"] = manche;
                 if (sp["officielle"] != null) { s["officielle"] = true; s["version"] = "jeu"; }
+                if (essai != null) { s["essai"] = essai; s["championnat"] = S(d["championnat"]); if (!direct) throw new Refus("Le jeu a été mis à jour : l'ouverture directe ne marche pas encore avec cette version, et l'essai en a besoin. Le vôtre n'est pas consommé."); }
                 _etape = "Ouverture du jeu…"; Nettoyer(); SauvegardeDuJour();
                 if (!direct)
                 {
@@ -443,20 +444,31 @@ namespace AcrLauncher
         readonly JsonArray _chronos; string _sessionPiste, _sessionVoiture; volatile string _direct = ""; JsonObject _nouveau; bool _jeuOuvert;
         void Suivre()
         {
-            using var m = new Memoire(_test); var c = new Chrono(); double prochain = 0; bool cherche = false; JsonNode record = null;
+            using var m = new Memoire(_test); var c = new Chrono(); double prochain = 0; bool cherche = false, roulait = false; JsonNode record = null;
             while (!_fin)
             {
                 double t = _t.Elapsed.TotalSeconds;
                 if (t >= prochain) { prochain = t + 2; bool avant = _jeuOuvert; _jeuOuvert = Pids().Count > 0; if (avant && !_jeuOuvert) lock (_verrou) if (!_occupe) _session = null; }
                 if (!_jeuOuvert) { _direct = ""; Thread.Sleep(300); continue; }
                 Image? i = null; try { i = m.Lire(t); } catch (Exception e) when (e is IOException || e is ObjectDisposedException) { m.Dispose(); }
-                if (i == null) { c.Voir(new Image { Ms = -1 }); _direct = ""; Thread.Sleep(m.Ouverte ? 50 : 500); continue; }
+                if (i == null) { c.Voir(new Image { Ms = -1 }); roulait = false; _direct = ""; Thread.Sleep(m.Ouverte ? 50 : 500); continue; }
                 if (!string.IsNullOrEmpty(i.Value.Piste)) lock (_verrou) if (_session != null && _sessionPiste == null) { _sessionPiste = i.Value.Piste; _sessionVoiture = i.Value.Voiture; }   // la première spéciale chargée après l'ouverture directe est la nôtre
-                try { var f = c.Voir(i.Value); _direct = c.EnCours ? c.Ms.ToString() : ""; if (!c.EnCours) { cherche = false; _ecart = null; } else { if (!cherche) { cherche = true; record = Record(i.Value.Piste, i.Value.Voiture); } _ecart = record == null || c.Metres < 100 ? null : (int?)(c.Ms - Attendu(record, c.Metres)); } if (f != null) Garder(f); } catch (Exception e) { Note("chrono : " + e.Message); }
+                try { var f = c.Voir(i.Value); if (c.EnCours) SuivreEssai(!roulait, c.Metres, i.Value); roulait = c.EnCours; _direct = c.EnCours ? c.Ms.ToString() : ""; if (!c.EnCours) { cherche = false; _ecart = null; } else { if (!cherche) { cherche = true; record = Record(i.Value.Piste, i.Value.Voiture); } _ecart = record == null || c.Metres < 100 ? null : (int?)(c.Ms - Attendu(record, c.Metres)); } if (f != null) Garder(f); } catch (Exception e) { Note("chrono : " + e.Message); }
                 Thread.Sleep(15);
             }
         }
-        int? _ecart;
+        int? _ecart; string _essaiParti, _essaiADire;
+        /// Championnat à un seul essai : consommé après 50 m de course ; un second départ dans la même session, c'est un abandon
+        void SuivreEssai(bool depart, double metres, Image i)
+        {
+            lock (_verrou)
+            {
+                var e = S(_session?["essai"]); if (e == null || _sessionPiste != i.Piste || _sessionVoiture != i.Voiture) return;
+                if (_essaiParti == e) { if (depart) { FinEssai(); _avis = "Vous êtes reparti du départ : votre essai du championnat est terminé, sans temps. Ce que vous roulez maintenant est de l'entraînement."; } }
+                else if (metres >= 50) { _essaiParti = _essaiADire = e; _aEnvoyer.Set(); }
+            }
+        }
+        void FinEssai() { _session?.Remove("essai"); _session?.Remove("championnat"); }
         /// Mon meilleur temps sur cette route avec cette voiture, pour l'écart en roulant
         JsonNode Record(string piste, string voiture)
         {
@@ -476,7 +488,7 @@ namespace AcrLauncher
             var o = new JsonObject { ["cle"] = Guid.NewGuid().ToString("N"), ["date"] = DateTime.Now.ToString("s"), ["ms"] = f.Ms, ["jeuPiste"] = f.Piste, ["jeuVoiture"] = f.Voiture, ["metres"] = Math.Round(f.Parcouru), ["remises"] = f.Remises, ["passages"] = f.Passages == null || !f.DepuisDepart ? null : new JsonArray(f.Passages.Select(x => (JsonNode)x).ToArray()) };
             lock (_verrou)
             {
-                if (_session != null && _sessionPiste == f.Piste && _sessionVoiture == f.Voiture) foreach (var x in _session) o[x.Key] = x.Value?.DeepClone();
+                if (_session != null && _sessionPiste == f.Piste && _sessionVoiture == f.Voiture) { foreach (var x in _session) o[x.Key] = x.Value?.DeepClone(); FinEssai(); }
                 double km = Nb(o["km"], 0);
                 o["doute"] = !f.DepuisDepart ? "départ non vu" : km > 0 && Math.Abs(f.Parcouru / 1000 - km) > (o["officielle"] != null ? 0.25 : 0.15) * km ? "distance différente de la spéciale" : null;
                 o["pilote"] = S(Pilote()["nom"]);
@@ -1007,6 +1019,8 @@ namespace AcrLauncher
                 _aEnvoyer.WaitOne(_test != null ? 1500 : 60000);
                 if (Jeton() == null) continue;
                 if (_aVoir || vu.Elapsed.TotalMinutes > (_test != null ? 0.03 : 10)) try { Actualiser(); vu.Restart(); } catch (Exception e) { Note("mises à jour : " + e.Message); }
+                string parti; lock (_verrou) parti = _essaiADire;
+                if (parti != null) try { Demander("essai/parti", new JsonObject { ["jeton"] = parti }); lock (_verrou) if (_essaiADire == parti) _essaiADire = null; } catch (Exception e) { Note("essai : " + e.Message); if (e is Refus) lock (_verrou) _essaiADire = null; }
                 if (_reglages["envoi"]?.GetValue<bool>() == false) continue;
                 List<JsonNode> l; lock (_verrou) l = _chronos.Where(Envoyable).Select(c => c.DeepClone()).ToList();
                 foreach (var c in l)
@@ -1018,8 +1032,8 @@ namespace AcrLauncher
                         if (sp == null || S(sp["version"]) != S(c["version"])) { champ = "refus"; val = "la route a changé avant l'envoi"; }
                         else
                         {
-                            var d = new JsonObject { ["route"] = RouteEnLigne(sp, va) }; foreach (var k in new[] { "cle", "ms", "metres", "voiture", "voitureNom", "remises", "meteo", "humidite", "date", "passages" }) d[k] = c[k]?.DeepClone();
-                            var n = Demander("chrono", d); val = n["rang"]?.GetValue<int>() ?? 0; lock (_verrou) _enligneErreur = "";
+                            var d = new JsonObject { ["route"] = RouteEnLigne(sp, va) }; foreach (var k in new[] { "cle", "ms", "metres", "voiture", "voitureNom", "remises", "meteo", "humidite", "date", "passages", "essai" }) if (k != "essai" || c[k] != null) d[k] = c[k]?.DeepClone();
+                            var n = Demander("chrono", d); val = n["rang"]?.GetValue<int>() ?? 0; lock (_verrou) _enligneErreur = !string.IsNullOrEmpty(S(n["essai"])) ? "Championnat : " + S(n["essai"]) : "";
                         }
                     }
                     catch (Refus e) { if (Jeton() == null) { lock (_verrou) _enligneErreur = e.Message; break; } champ = "refus"; val = e.Message; }
@@ -1490,6 +1504,22 @@ namespace AcrLauncher
                 finally { File.Delete(f); File.Delete(g); }
             });
         }
+        JsonObject Championnats()
+        {
+            JsonNode n; try { n = Demander("championnats", new JsonObject()); } catch (Refus e) when (e.Message.StartsWith("Demande inconnue")) { throw new Refus("Votre site n'a pas encore les championnats : son administrateur doit remplacer ses fichiers par ceux de la dernière version."); }
+            var l = (n["championnats"] as JsonArray ?? new JsonArray()).DeepClone() as JsonArray; var ici = Speciales().SelectMany(s => s["variantes"].AsArray().Select(v => S(v["row"]))).ToHashSet();
+            foreach (var c in l) foreach (var m in c["manches"].AsArray()) foreach (var e in m["etapes"].AsArray()) e["ici"] = ici.Contains(S(e["piste"]));
+            return new JsonObject { ["championnats"] = l };
+        }
+        /// « Faire mon essai » : le site le réserve, le jeu s'ouvre, et il est consommé quand la voiture s'élance. Mêmes conditions pour tous
+        void FaireEssai(JsonNode d)
+        {
+            if (_reglages["envoi"]?.GetValue<bool>() == false) throw new Refus("Cochez d'abord « Envoyer mes chronos au site », dans « En ligne » : sans cela, votre essai n'arriverait pas."); PasLance();
+            if (Travail() == null || Appli() == null) throw new APreparer("Pour ouvrir le jeu directement sur une spéciale, ce PC doit être préparé, une seule fois.");
+            var (sp, va) = Trouver(S(d["piste"])); if (sp == null) throw new Refus("Cette spéciale n'est pas dans votre jeu : téléchargez-la d'abord."); int route = RouteEnLigne(sp, va); if (route != (int)Nb(d["route"], 0)) throw new Refus("Votre version de cette spéciale n'est pas celle du championnat : téléchargez la version en ligne.");
+            var n = Demander("essai", new JsonObject { ["etape"] = (int)Nb(d["etape"], 0), ["voiture"] = S(d["voiture"]), ["route"] = route }); if (!Regex.IsMatch(S(n["jeton"]) ?? "", "^[0-9a-f]{64}$")) throw new Refus("Réponse du site illisible.");
+            Rouler(new JsonObject { ["row"] = S(va["row"]), ["voiture"] = S(d["voiture"]), ["meteo"] = "clear", ["heure"] = 10, ["humidite"] = 0, ["essai"] = S(n["jeton"]), ["championnat"] = S(n["nom"]) });
+        }
         JsonArray Majs()
         {
             var l = new JsonArray(); lock (_verrou) foreach (var r in _liste ?? new JsonArray()) if (Situation(r) == "maj") l.Add(new JsonObject { ["id"] = r["id"].DeepClone(), ["cle"] = S(r["cle"]), ["nom"] = S(r["nom"]), ["pseudo"] = S(r["pseudo"]), ["quoi"] = S(r["quoi"]), ["moi"] = r["moi"]?.DeepClone(), ["version"] = r["version"]?.DeepClone() });
@@ -1641,10 +1671,13 @@ namespace AcrLauncher
                 case "enligne/envoi": lock (_verrou) { _reglages["envoi"] = d["oui"]?.GetValue<bool>() ?? true; Ecrire(F("reglages.json"), _reglages); } _aEnvoyer.Set(); return null;
                 case "enligne/rallyes": return Rallyes();
                 case "enligne/classement": { var (sp, va) = Trouver(S(d["row"])); if (sp == null) throw new Refus("Cette spéciale n'est plus dans le jeu."); return Demander("classement", new JsonObject { ["route"] = RouteEnLigne(sp, va) }); }
+                case "championnats": return Championnats();
+                case "championnat/inscrire": return Demander("championnat/inscrire", new JsonObject { ["id"] = (int)Nb(d["id"], 0) }).DeepClone();
+                case "championnat/essai": FaireEssai(d); return null;
                 case "enligne/partager": PartagerEnLigne(S(d["id"]), S(d["quoi"]), d["speciales"] as JsonArray); return null;
                 case "enligne/telecharger": Telecharger((int)Nb(d["id"], 0), d["remplacer"]?.GetValue<bool>() ?? false); return null;
                 case "enligne/maversion": MaVersion((int)Nb(d["id"], 0), S(d["nom"])); return null;
-                case "enligne/ouvrir": Navigateur(new Uri(Adr(Site()), d["route"] != null ? "index.php?p=route&id=" + (int)Nb(d["route"], 0) : "").ToString()); return null;
+                case "enligne/ouvrir": Navigateur(new Uri(Adr(Site()), d["route"] != null ? "index.php?p=route&id=" + (int)Nb(d["route"], 0) : d["championnat"] != null ? "index.php?p=championnat" + ((int)Nb(d["championnat"], 0) is int ch && ch > 0 ? "&id=" + ch : "s") : "").ToString()); return null;
                 case "journal": lock (_journal) return new JsonObject { ["texte"] = string.Join("\n", _journal) };
                 case "launcher/chercher":
                     if (!ChercherVersion(d["bouton"]?.GetValue<bool>() == true ? 0 : 60000) && d["bouton"]?.GetValue<bool>() == true) throw new Refus("GitHub ne répond pas : vérifiez votre connexion, puis réessayez.");

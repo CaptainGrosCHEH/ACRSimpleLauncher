@@ -1,4 +1,4 @@
-﻿ACR SIMPLE LAUNCHER 0.17
+﻿ACR SIMPLE LAUNCHER 0.18
 Un launcher non officiel pour Assetto Corsa Rally : lancer une spéciale avec sa
 voiture, garder ses chronos, importer et exporter des mods, partager le tout avec
 ses copains sur votre propre site.
@@ -71,6 +71,15 @@ L'ancienne version est gardée dans « Anciens rallyes ».
 Un rallye marqué « Tracé seul », partagé avant la 0.17, est à fabriquer dans le générateur.
 Pour changer le rallye d'un autre : « En faire ma version ». C'est un nouveau
 rallye, à votre nom, avec ses propres classements ; l'auteur d'origine y est cité.
+
+CHAMPIONNATS
+Ils se créent sur le site, page « Championnats » : des manches avec leurs dates et leurs
+spéciales, des points à chaque spéciale. L'équipe du site les accepte, puis chacun
+s'inscrit et roule quand il veut pendant la manche.
+« Meilleur temps » : roulez autant que vous voulez, vos temps comptent tout seuls.
+« Un seul essai » : cliquez sur « Faire mon essai ». Il est consommé quand vous vous
+élancez ; recommencer, quitter ou fermer le launcher, c'est un abandon. Même ciel, même
+heure pour tous. En cas de plantage, l'organisateur peut redonner l'essai.
 
 PRÉPARER CE PC (une seule fois)
 Pour installer les spéciales de vos copains et rouler dessus, le launcher suffit : pas

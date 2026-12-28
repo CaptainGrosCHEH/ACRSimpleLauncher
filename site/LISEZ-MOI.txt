@@ -31,13 +31,32 @@ le site prend 600 et 5000 : ajoutez-les pour changer.
 
 AU QUOTIDIEN
 La page d'une spéciale : son auteur y met un mot et une photo (« Modifier cette page »,
-en bas), les autres lui donnent une note. L'administrateur peut aussi la corriger.
-Cliquez sur votre pseudo, en haut : pour vous, administrateur, les temps signalés et la liste des
-pilotes. Un pilote suspendu disparaît des classements ; il peut être réactivé.
+en bas), les autres lui donnent une note. L'équipe du site peut aussi la corriger.
 Sauvegarde : copiez le dossier « donnees » (et la base, si vous prenez MySQL).
 Mise à jour : remplacez tout sauf config.php et « donnees ». Chacun se reconnecte une fois.
 Vous changez d'adresse ? Mettez la nouvelle dans config.php ('adresse' => 'https://...'),
 sinon le site renvoie vers l'ancienne, qu'il a retenue à la première connexion.
+
+LES MEMBRES ET LEURS DROITS
+Page « Gestion », en haut du site, pour l'équipe : les temps signalés et les membres.
+- Simple membre : il télécharge, roule et envoie ses temps. Il ne partage pas de
+  spéciales tant qu'on ne l'y autorise pas (« Autoriser le partage »).
+- Modérateur : il partage, autorise les autres à partager, bannit un membre, retire
+  des temps et des rallyes.
+- Administrateur : en plus, il change les rôles, remet des statistiques à zéro et
+  supprime des comptes. Personne ne peut toucher au compte du premier administrateur.
+Bannir cache tout sans rien effacer, et se défait. Un compte supprimé peut se
+réinscrire avec l'invitation : pour garder quelqu'un dehors, bannissez-le.
+À la mise à jour, ceux qui avaient déjà un rallye en ligne gardent le droit de partager.
+
+LES CHAMPIONNATS
+Page « Championnats ». Un membre prépare le sien (règles, manches, spéciales, points) puis
+« Demander l'accord » : la demande arrive dans « Gestion », où l'on accepte ou refuse.
+Les points se règlent pour tout le championnat, et spéciale par spéciale si l'on veut. Qui
+n'a pas de temps n'a pas de points. L'organisateur peut exclure un pilote, annuler un
+temps, redonner un essai. Une manche commencée ne change plus, sauf par l'équipe du site.
+Un temps compte s'il a été fait et reçu par le site pendant la manche. L'essai unique
+demande le launcher 0.18.
 
 SÉCURITÉ
 Ne donnez jamais votre config.php rempli ni le dossier « donnees » : ils contiennent le
