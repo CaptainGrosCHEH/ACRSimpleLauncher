@@ -8,7 +8,7 @@ try {
     function Ouvrir([string]$page) {
         if ($env:ACRSL_TEST) { return }
         $edge = @((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe' -ErrorAction SilentlyContinue).'(default)', "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-        if ($edge) { Start-Process $edge -ArgumentList "--app=$page", '--window-size=1320,880', '--no-first-run', "--user-data-dir=`"$(Join-Path $donnees 'fenetre')`"" } else { Start-Process $page }
+        if ($edge) { Start-Process $edge -ArgumentList "--app=$page", '--window-size=1440,900', '--no-first-run', "--user-data-dir=`"$(Join-Path $donnees 'fenetre')`"" } else { Start-Process $page }
     }
     $neuf = $false
     $seul = [Threading.Mutex]::new($true, 'ACRSimpleLauncher', [ref]$neuf)

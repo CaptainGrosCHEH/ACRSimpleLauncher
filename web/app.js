@@ -440,13 +440,18 @@ function bandeau() {
   $("neuve").hidden = !e.neuve || e.ouvert; if (e.neuve) $("neuve").replaceChildren(el("span", {}, `Launcher ${e.neuve.version} disponible.${e.neuve.quoi ? ` ${e.neuve.quoi}` : ""}`), el("button", { id: "maj-launcher", className: "jaune", disabled: e.occupe, onclick: neuve }, "Mettre à jour"));
   direct(); const b = $("bandeau"); b.hidden = !m; b.textContent = m.replace(/^!/, ""); b.className = m[0] === "!" ? "erreur" : "";
 }
+const ICONES = { // tracées pour ce launcher, sur une grille de 24
+  rouler: ["M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18", "M12 10a2 2 0 1 0 0 4a2 2 0 0 0 0-4", "M3.5 10.5h6.7M13.8 10.5h6.7M12 14v7"], rallyes: ["M6 21V4", "M6 5h12l-3 4l3 4H6"], chronos: ["M12 6a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15", "M12 9.5v4.2l2.6 1.7M9.5 2.5h5M12 2.5V6"],
+  championnats: ["M8 4h8v5a4 4 0 0 1-8 0z", "M8 5H4.5c0 3.5 1.2 5 3.7 5.2M16 5h3.5c0 3.5-1.2 5-3.7 5.2M12 13v4M8.5 20.5h7M10 17h4v3.5h-4z"], enligne: ["M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18", "M3 12h18M12 3c-5 5.5-5 12.500 0 18M12 3c5 5.500 5 12.500 0 18"], mods: ["M12 3l8.500 4.500v9L12 21l-8.500-4.500v-9z", "M3.500 7.500L12 12l8.500-4.500M12 12v9"],
+  reglages: ["M4 7h9M17 7h3M4 17h3M11 17h9", "M15 5a2 2 0 1 0 0 4a2 2 0 0 0 0-4M9 15a2 2 0 1 0 0 4a2 2 0 0 0 0-4"], generateur: ["M5 19c8 0 1-9 8-9c3.500 0 3-5 6-5", "M5 17.500a1.500 1.500 0 1 0 0 3a1.500 1.500 0 0 0 0-3M19 3.500a1.500 1.500 0 1 0 0 3a1.500 1.500 0 0 0 0-3"] };
+const icone = (k) => { const s = svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }); s.append(...ICONES[k].map((d) => svg("path", { d }))); return s; };
 function dessiner() {
   if (v.onglet === "championnats" && !v.etat.enligne?.relie) v.onglet = "enligne";
-  $("onglets").replaceChildren(...[["rouler", "Rouler"], ["rallyes", "Mes rallyes"], ["chronos", "Chronos"], v.etat.enligne?.relie && ["championnats", "Championnats"], ["enligne", v.etat.enligne?.majs?.length ? `En ligne (${v.etat.enligne.majs.length})` : "En ligne"], ["mods", "Spéciales et mods"], ["reglages", "Réglages"]].filter(Boolean).map(([k, t]) => el("button", { role: "tab", "aria-selected": String(v.onglet === k), onclick: () => aller(k) }, t)));
+  $("onglets").replaceChildren(...[["rouler", "Rouler"], ["rallyes", "Mes rallyes"], ["chronos", "Chronos"], v.etat.enligne?.relie && ["championnats", "Championnats"], ["enligne", v.etat.enligne?.majs?.length ? `En ligne (${v.etat.enligne.majs.length})` : "En ligne"], ["mods", "Spéciales et mods"], ["reglages", "Réglages"]].filter(Boolean).map(([k, t]) => el("button", { role: "tab", title: t, className: k === "enligne" && v.etat.enligne?.majs?.length ? "alerte" : "", "aria-selected": String(v.onglet === k), onclick: () => aller(k) }, icone(k), el("span", {}, t))));
   const haut = [...document.querySelectorAll(".rouler > *")].map((x) => x.scrollTop), actif = document.activeElement?.id;
   $("page").replaceChildren(VUES[v.onglet]());
   document.querySelectorAll(".rouler > *").forEach((x, i) => (x.scrollTop = haut[i] || 0)); if (actif) $(actif)?.focus();
-  $("pilote").textContent = v.etat.pilote?.nom || ""; const g = $("generateur"); g.textContent = v.etat.generateur && v.etat.appli ? "Ouvrir le générateur" : "Installer le générateur"; g.title = "ACR Simple Special Generator : tracer et fabriquer des spéciales"; g.onclick = generateur;
+  $("pilote").textContent = v.etat.pilote?.nom || ""; const g = $("generateur"); g.replaceChildren(icone("generateur"), el("span", {}, v.etat.generateur && v.etat.appli ? "Ouvrir le générateur" : "Installer le générateur")); g.title = "ACR Simple Special Generator : tracer et fabriquer des spéciales"; g.onclick = generateur;
 }
 async function relire() {
   v.d = await api("donnees"); v.d.speciales.sort((a, b) => !!a.officielle - !!b.officielle); for (const x of v.d.installees) if (v.coches[x.id] === x.actif) delete v.coches[x.id];

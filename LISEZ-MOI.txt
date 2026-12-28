@@ -1,4 +1,4 @@
-﻿ACR SIMPLE LAUNCHER 0.20
+﻿ACR SIMPLE LAUNCHER 0.21
 Un launcher non officiel pour Assetto Corsa Rally : lancer une spéciale avec sa
 voiture, garder ses chronos, importer et exporter des mods, partager le tout avec
 ses copains sur votre propre site.
@@ -19,7 +19,7 @@ ROULER
 Choisissez la spéciale, la voiture, la météo et l'heure, puis « Rouler ». Le jeu
 s'ouvre au parc d'assistance, hors ligne : vos spéciales du générateur, et celles
 du jeu. L'étoile met une spéciale ou une voiture en favori.
-« Ouvrir le générateur », en haut, lance ACR Simple Special Generator.
+« Ouvrir le générateur », en bas à gauche, lance ACR Simple Special Generator.
 En course, le chrono et l'écart avec votre record s'affichent en grand.
 Le PC doit avoir été préparé une fois (plus bas). Les spéciales d'autres auteurs se lancent par les
 menus du jeu.
