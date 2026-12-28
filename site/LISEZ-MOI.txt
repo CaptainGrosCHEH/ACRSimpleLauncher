@@ -30,6 +30,8 @@ d'après l'espace de votre hébergement. Si ces lignes manquent dans votre confi
 le site prend 600 et 5000 : ajoutez-les pour changer.
 
 AU QUOTIDIEN
+Cliquez sur un temps, dans un classement ou un championnat : ses temps intermédiaires, sa
+pénalité, sa vitesse et l'écart avec le meilleur, secteur par secteur.
 La page d'une spéciale : son auteur y met un mot et une photo (« Modifier cette page »,
 en bas), les autres lui donnent une note. L'équipe du site peut aussi la corriger.
 Sauvegarde : copiez le dossier « donnees » (et la base, si vous prenez MySQL).
