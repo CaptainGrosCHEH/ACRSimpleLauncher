@@ -9,7 +9,7 @@ spéciales.
 > Projet jeune et **non officiel**, pour Windows. Il a été essayé en simulation, pas encore entièrement dans le jeu.
 > Signalez ce qui cloche dans les *Issues*, avec le texte du Journal (dans Réglages).
 
-![L'écran Rouler : une spéciale sur terre, son tracé et son relief (temps d'essai)](images/rouler.jpg)
+![L'écran Rouler : le menu à gauche, une spéciale, son tracé et son relief (temps d'essai)](images/rouler.jpg)
 
 ![Pendant la course : le chrono en grand et l'écart avec son record (temps d'essai)](images/course.jpg)
 
