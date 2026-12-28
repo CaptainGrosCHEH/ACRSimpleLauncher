@@ -67,12 +67,13 @@ function comparaison(moi, lui, trajet, longueur, nomLui) {
   const classe = (x) => `ms ${x <= 0 ? "gagne" : "perd"}`;
   return [trajet?.length > 1 && el("div", { className: "plan" }, trace(trajet, 600, 150, true, l.map((x) => x.ecart))),
     el("table", {}, el("thead", {}, el("tr", {}, ["Secteur", "Vous", nomLui, "Écart"].map((t) => el("th", {}, t)))), el("tbody", {}, l.map((x, i) => el("tr", {}, el("td", { className: "n" }, String(i + 1)), el("td", { className: "ms" }, temps(x.moi)), el("td", { className: "ms" }, temps(x.lui)), el("td", { className: classe(x.ecart) }, signe(x.ecart)))),
+      (moi.penalite > 0 || lui.penalite > 0) && el("tr", {}, el("td", {}, "Pénalités"), el("td", { className: "ms" }, temps(moi.penalite || 0)), el("td", { className: "ms" }, temps(lui.penalite || 0)), el("td", { className: classe((moi.penalite || 0) - (lui.penalite || 0)) }, signe((moi.penalite || 0) - (lui.penalite || 0)))),
       el("tr", { className: "un" }, el("td", {}, ""), el("td", { className: "ms" }, temps(moi.ms)), el("td", { className: "ms" }, temps(lui.ms)), el("td", { className: "ms" }, signe(moi.ms - lui.ms))))),
     c, el("p", { className: "doux petit" }, `Écart au fil de la route : au-dessus de la ligne, vous êtes devant ; en dessous, derrière. Le haut et le bas valent ${(haut / 1000).toFixed(1).replace(".", ",")} s.`)];
 }
 const trajetDe = (row) => { const s = v.d.speciales.find((x) => x.variantes.some((y) => y.row === row)); return s?.trace && (s.variantes.find((y) => y.row === row).inverse ? [...s.trace].reverse() : s.trace); };
 function comparer(moi, lui) {
-  const nom = lui.pilote || "Lui"; $("fini").className = "large";
+  const nom = lui.pilote || "Lui"; v.fini = null; $("fini").className = "large";
   $("fini").replaceChildren(el("h2", {}, moi.speciale || moi.jeuPiste || "Comparer"), el("p", { className: "doux", style: "margin-bottom:12px" }, `Votre ${temps(moi.ms)} (${titreVo(moi)}) face à ${nom}, ${temps(lui.ms)} (${titreVo(lui)})`),
     ...comparaison(moi, lui, trajetDe(moi.row), moi.km || moi.metres / 1000, nom).filter(Boolean), el("button", { onclick: () => $("fini").close() }, "Fermer"));
   if (!$("fini").open) $("fini").showModal(); $("fini").scrollTop = 0;
@@ -454,21 +455,25 @@ async function relire() {
   if (!v.d.voitures.some((x) => x.id === v.choix.voiture)) v.choix.voiture = "AlpineA110";
   dessiner();
 }
+const secondes = (ms) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 function feter(n) {
+  n = v.d.chronos.find((c) => c.cle === n.cle) || n; v.fini = { cle: n.cle, penalite: n.penalite }; // la pénalité a pu arriver entre-temps
   const autres = v.d.chronos.filter((c) => c.cle !== n.cle && !c.doute && cleSp(c) === cleSp(n) && cleVo(c) === cleVo(n)), mieux = autres.length ? Math.min(...autres.map((c) => c.ms)) : null;
   const ref = autres.filter((c) => c.passages).sort((a, b) => a.ms - b.ms)[0], detail = n.passages && !n.doute && ref ? comparaison(n, ref, trajetDe(n.row), n.km || n.metres / 1000, "Avant").filter(Boolean) : [];
   $("fini").className = detail.length ? "large" : "";
-  $("fini").replaceChildren(el("p", { className: "doux" }, titreSp(n)), el("div", { className: "grand" }, temps(n.ms)), el("p", {}, titreVo(n)),
+  $("fini").replaceChildren(el("p", { className: "doux" }, titreSp(n)), el("div", { className: "grand" }, temps(n.ms)), n.penalite > 0 ? el("p", { className: "doute" }, `${temps(n.ms - n.penalite)} + ${secondes(n.penalite)} de pénalité`) : "", el("p", {}, titreVo(n)),
     ...(n.essai ? [el("p", { className: n.doute ? "doute" : "gagne" }, n.doute ? `Votre essai (${n.championnat}) n'a pas de temps valable. L'organisateur peut vous le redonner.` : `C'est votre essai pour « ${n.championnat} » : il part sur le site.`)] : []),
-    el("p", { style: "margin-top:10px" }, n.doute ? `Non classé : ${n.doute}` : mieux == null ? "Premier temps avec cette voiture." : n.ms < mieux ? `Nouveau record, ${((mieux - n.ms) / 1000).toFixed(3).replace(".", ",")} s de mieux.` : `À ${((n.ms - mieux) / 1000).toFixed(3).replace(".", ",")} s de votre meilleur temps.`), n.penalite == null && el("p", { className: "doux petit" }, "Temps avant pénalités : elles s'ajoutent dès que le jeu les enregistre.") || "", ...detail,
+    el("p", { style: "margin-top:10px" }, n.doute ? `Non classé : ${n.doute}` : mieux == null ? "Premier temps avec cette voiture." : n.ms < mieux ? `Nouveau record, ${((mieux - n.ms) / 1000).toFixed(3).replace(".", ",")} s de mieux.` : `À ${((n.ms - mieux) / 1000).toFixed(3).replace(".", ",")} s de votre meilleur temps.`), n.penalite == null && el("p", { className: "doux petit" }, "Temps provisoire : s'il y a des pénalités, elles s'ajouteront ici dès que le jeu les enregistre.") || "", ...detail,
     el("button", { onclick: () => $("fini").close() }, "Fermer"));
   if (!$("fini").open) $("fini").showModal(); $("fini").scrollTop = 0;
 }
+// la fenêtre d'arrivée est encore ouverte et le jeu vient de donner la pénalité : elle se refait
+function refeter() { const c = $("fini").open && v.fini && v.d.chronos.find((x) => x.cle === v.fini.cle); if (c && c.penalite !== v.fini.penalite) feter(c); }
 async function sonder() {
   const avant = v.etat; v.etat = await api("etat");
   if (JSON.stringify(avant.enligne) !== JSON.stringify(v.etat.enligne)) { v.web = {}; if (avant.enligne?.attente !== v.etat.enligne.attente) { v.d = await api("donnees"); v.d.speciales.sort((a, b) => !!a.officielle - !!b.officielle); } v.rallyes = null; v.ch = null; if ((v.onglet === "enligne" || v.onglet === "championnats") && document.activeElement?.tagName !== "INPUT" || v.onglet === "rouler") dessiner(); }
   if (v.etat.nouveau) { v.ch = null; setTimeout(() => { v.ch = null; if (v.onglet === "championnats") dessiner(); }, 5000); await relire(); feter(v.etat.nouveau); await api("chrono/vu"); }
-  else if (["occupe", "ouvert", "etape", "faites"].some((k) => avant[k] !== v.etat[k])) { if (avant.faites !== v.etat.faites) { if (v.onglet === "enligne") v.rallyes = null; v.ch = null; v.web = {}; await relire(); } else if (v.onglet !== "reglages") dessiner(); }
+  else if (["occupe", "ouvert", "etape", "faites"].some((k) => avant[k] !== v.etat[k])) { if (avant.faites !== v.etat.faites) { if (v.onglet === "enligne") v.rallyes = null; v.ch = null; v.web = {}; await relire(); refeter(); } else if (v.onglet !== "reglages") dessiner(); }
 }
 (async () => {
   try { v.etat = await api("etat"); await relire(); } catch (e) { v.message = "!" + e.message; dessiner(); }
