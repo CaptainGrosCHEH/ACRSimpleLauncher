@@ -4,6 +4,7 @@
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/championnats.php';
+require __DIR__ . '/voitures.php';
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 
@@ -94,7 +95,7 @@ try {
                 // seul son auteur le modifie ; les autres partent d'une copie, sous un autre nom
                 if ($v && !$moi) throw new Refus('Ce rallye est ' . ($v['pseudo'] === null ? "d'un pilote parti" : 'de ' . $v['pseudo']) . ' : seul son auteur peut le modifier. Pour le changer, faites-en votre version.');
                 if (!$v && (int) un("SELECT COUNT(*) AS n FROM rallyes WHERE compte = ? AND fichier <> ''", [$p['id']])['n'] >= 60) throw new Refus('60 rallyes au plus par pilote : retirez-en un.');
-                if ((int) un('SELECT COALESCE(SUM(octets), 0) AS n FROM rallyes')['n'] - ($v ? (int) $v['octets'] : 0) + $n > place_max()) throw new Refus('Le site est plein (' . octets(place_max()) . '). Son administrateur peut retirer des rallyes, ou augmenter « place_max » dans config.php.');
+                if (vo_place() - ($v ? (int) $v['octets'] : 0) + $n > place_max()) throw new Refus('Le site est plein (' . octets(place_max()) . '). Son administrateur peut retirer des rallyes, ou augmenter « place_max » dans config.php.');
                 $nom = texte($e['nom'] ?? '', 120, $cle); $change = !$v || $v['empreinte'] !== $e2;
                 if ($change) { $f = bin2hex(random_bytes(16)); if (!rename($tmp, chemin_zip($f))) throw new RuntimeException('écriture du zip'); }
                 if ($v) { $id = (int) $v['id']; $version = (int) $v['version'] + ($change ? 1 : 0);

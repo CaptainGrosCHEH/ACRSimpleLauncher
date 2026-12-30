@@ -62,6 +62,13 @@ demande le launcher 0.18.
 Les temps comprennent les pénalités du jeu, envoyées par le launcher 0.19 un peu après
 l'arrivée. « Pénalités non connues » : un launcher plus ancien, ou un jeu fermé trop tôt.
 
+LES VOITURES
+Page « Voitures » : livrées et mods en zip, à télécharger puis à installer avec le launcher.
+Partager demande le même droit que les rallyes. Le zip part par morceaux : les limites
+d'envoi de l'hébergeur ne gênent pas. « taille_max » et « place_max » (config.php) valent
+pour les rallyes et les voitures ensemble. Un zip qui contient un programme, une autre
+archive ou un mot de passe est refusé. Son auteur et l'équipe du site peuvent le retirer.
+
 SÉCURITÉ
 Ne donnez jamais votre config.php rempli ni le dossier « donnees » : ils contiennent le
 code d'invitation et les données de vos copains. Ne les mettez pas sur GitHub.

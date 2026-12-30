@@ -1,4 +1,4 @@
-<FilesMatch "^(config|lib|championnats)\.php$">
+<FilesMatch "^(config|lib|championnats|voitures)\.php$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>

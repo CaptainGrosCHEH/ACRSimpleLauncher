@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/championnats.php';
+require __DIR__ . '/voitures.php';
 header("Content-Security-Policy: default-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 header('X-Content-Type-Options: nosniff'); header('Referrer-Policy: same-origin'); header('Cache-Control: no-store'); if (https()) header('Strict-Transport-Security: max-age=15552000');
 
@@ -29,7 +30,7 @@ function trace(array $pts, int $w, int $h, bool $grand = false, array $secteurs 
 }
 function page(string $titre, string $corps, ?array $moi = null): void
 {
-    $nav = $moi ? '<nav><a href="index.php">Rallyes</a><a href="' . lien('classements') . '">Classements</a><a href="' . lien('championnats') . '">Championnats</a><a href="' . LAUNCHER . '">Launcher</a>' . (equipe($moi) ? '<a href="' . lien('gestion') . '">Gestion' . (($n = (int) un("SELECT COUNT(*) AS n FROM championnats WHERE etat = 'attente'")['n']) ? " ($n)" : '') . '</a>' : '') . '<a href="' . lien('compte') . '">' . h($moi['pseudo']) . '</a></nav>' : (config('prive') ? '' : '<nav><a href="index.php">Rallyes</a><a href="' . lien('classements') . '">Classements</a><a href="' . lien('championnats') . '">Championnats</a><a href="' . LAUNCHER . '">Launcher</a></nav>') . '<a class="bouton" href="' . lien('steam') . '">Se connecter avec Steam</a>';
+    $nav = $moi ? '<nav><a href="index.php">Rallyes</a><a href="' . lien('classements') . '">Classements</a><a href="' . lien('championnats') . '">Championnats</a><a href="' . lien('voitures') . '">Voitures</a><a href="' . LAUNCHER . '">Launcher</a>' . (equipe($moi) ? '<a href="' . lien('gestion') . '">Gestion' . (($n = (int) un("SELECT COUNT(*) AS n FROM championnats WHERE etat = 'attente'")['n']) ? " ($n)" : '') . '</a>' : '') . '<a href="' . lien('compte') . '">' . h($moi['pseudo']) . '</a></nav>' : (config('prive') ? '' : '<nav><a href="index.php">Rallyes</a><a href="' . lien('classements') . '">Classements</a><a href="' . lien('championnats') . '">Championnats</a><a href="' . lien('voitures') . '">Voitures</a><a href="' . LAUNCHER . '">Launcher</a></nav>') . '<a class="bouton" href="' . lien('steam') . '">Se connecter avec Steam</a>';
     $dit = $_SESSION['dit'] ?? ''; unset($_SESSION['dit']);
     echo '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' . h($titre) . ' · ' . h(config('nom')) . '</title><link rel="icon" href="icone.svg"><link rel="stylesheet" href="style.css"></head><body><header><a class="nom" href="index.php">' . h(config('nom')) . '</a>' . $nav . '</header>'
         . ($dit !== '' ? '<p class="dit" role="status">' . h($dit) . '</p>' : '') . '<main>' . $corps . '</main><footer>Site non officiel, sans lien avec Assetto Corsa Rally. Cartes : © les contributeurs OpenStreetMap et IGN. <a href="' . PROJET . '">Le projet sur GitHub</a>. Spéciales : Made with <a href="https://github.com/icq4ever/ACRMapGenerator">ACR Map Generator</a>, données ouvertes citées dans le CREDITS.md de chacune.</footer></body></html>';
@@ -72,6 +73,7 @@ try {
     $p = is_string($_GET['p'] ?? null) ? $_GET['p'] : 'rallyes'; $chef = $moi && $moi['admin']; $equipe = equipe($moi);
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if ($p === 'morceau') vo_morceau($moi);
         if (!$_POST && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) throw new Refus('Envoi trop lourd pour cet hébergeur (' . ini_get('post_max_size') . ' au plus).');
         if (!hash_equals($_SESSION['garde'], is_string($_POST['garde'] ?? null) ? $_POST['garde'] : '')) throw new Refus('Page expirée : recommencez.');
         $faire = (string) ($_POST['faire'] ?? ''); $id = (int) ($_POST['id'] ?? 0);
@@ -82,6 +84,7 @@ try {
         if (!$moi) aller(lien('entrer'));
         $mon = (int) $moi['id'];
         if ($x = ch_action($faire, $id, $moi)) { $_SESSION['dit'] = $x[0]; aller($x[1]); }
+        if ($x = vo_action($faire, $id, $moi)) { $_SESSION['dit'] = $x[0]; aller($x[1]); }
         $dit = '';
         switch ($faire) {
             case 'lier': if (q('UPDATE liens SET compte = ? WHERE code = ? AND compte IS NULL AND cree > ?', [$mon, strtoupper(texte($_POST['code'] ?? '', 8)), time() - 900])->rowCount() !== 1) throw new Refus('Ce code a expiré ou a déjà servi : recommencez depuis le launcher.'); $_SESSION['dit'] = 'C\'est fait : vous pouvez revenir au launcher.'; aller('index.php');
@@ -105,7 +108,7 @@ try {
                 $mot = mb_substr(trim((string) preg_replace('/[^\P{C}\n]+/u', '', str_replace("\r", '', is_string($_POST['mot'] ?? null) ? $_POST['mot'] : ''))), 0, 1000);
                 if ($f) q('UPDATE fiches SET mot = ?, photo = ?, maj = ? WHERE id = ?', [$mot, $photo, time(), $f['id']]); else q('INSERT INTO fiches (rallye, nom, mot, photo, maj) VALUES (?,?,?,?,?)', [$r['id'], $o['nom'], $mot, $photo, time()]);
                 if ($avant !== '' && $avant !== $photo) @unlink(chemin_photo($avant)); $dit = 'Page enregistrée.'; break;
-            case 'partage': $x = cible($moi, $id, 1); $oui = !empty($_POST['oui']); q('UPDATE comptes SET partage = ? WHERE id = ?', [$oui ? 1 : 0, $id]); $dit = $x['pseudo'] . ($oui ? ' peut partager des spéciales.' : ' ne peut plus partager de spéciales. Celles déjà en ligne y restent.'); break;
+            case 'partage': $x = cible($moi, $id, 1); $oui = !empty($_POST['oui']); q('UPDATE comptes SET partage = ? WHERE id = ?', [$oui ? 1 : 0, $id]); $dit = $x['pseudo'] . ($oui ? ' peut partager des rallyes et des voitures.' : ' ne peut plus partager. Ce qui est déjà en ligne y reste.'); break;
             case 'bannir': $x = cible($moi, $id, 1); $oui = !empty($_POST['oui']); q('UPDATE comptes SET banni = ? WHERE id = ?', [$oui ? 1 : 0, $id]); $dit = $x['pseudo'] . ($oui ? ' est banni.' : " n'est plus banni."); break;
             case 'role': $x = cible($moi, $id, 2); $r = $_POST['role'] ?? ''; if (!in_array($r, ['membre', 'modo', 'admin'], true)) throw new Refus('Rôle inconnu.');
                 if ($x['banni'] && $r !== 'membre') throw new Refus("Ce compte est banni : réactivez-le d'abord."); if (!$x['steam'] && $r !== 'membre') throw new Refus("Ce compte n'est pas encore relié à Steam.");
@@ -227,7 +230,7 @@ try {
         foreach ($s as $t) $c .= '<tr><td><b>' . h($t['pseudo']) . '</b><small>' . h($t['speciale']) . ', ' . h($t['voiturenom']) . '</small></td><td class="ms"><a href="' . lien('chrono', ['id' => $t['id']]) . '">' . temps((int) $t['ms']) . '</a></td><td class="fin">' . bouton('garder', 'Garder', ['id' => $t['id'], 'vers' => lien('gestion')]) . bouton('chrono', 'Supprimer', ['id' => $t['id'], 'vers' => lien('gestion')]) . '</td></tr>'; $c .= $s ? '</table></div>' : '';
         $cherche = texte($_GET['cherche'] ?? '', 24); $n = (int) un('SELECT COUNT(*) AS n FROM comptes')['n'];
         $l = tous('SELECT * FROM comptes' . ($cherche !== '' ? " WHERE cle LIKE ? ESCAPE '!'" : '') . ' ORDER BY admin DESC, modo DESC, cree DESC, id DESC LIMIT 200', $cherche !== '' ? ['%' . strtr(cle_pseudo($cherche), ['!' => '!!', '%' => '!%', '_' => '!_']) . '%'] : []);
-        $c .= '<h2>Membres (' . $n . ')</h2><p class="doux">Un nouveau membre peut télécharger et rouler, mais pas partager de spéciales tant que vous ne l\'autorisez pas.</p>';
+        $c .= '<h2>Membres (' . $n . ')</h2><p class="doux">Un nouveau membre peut télécharger et rouler, mais pas partager de spéciales ni de zips de voitures tant que vous ne l\'autorisez pas.</p>';
         if ($n > 10 || $cherche !== '') $c .= '<form method="get" action="index.php" class="rang"><input type="hidden" name="p" value="gestion"><label>Chercher un pseudo<input name="cherche" value="' . h($cherche) . '" maxlength="24"></label><button>Chercher</button></form>';
         $c .= $l ? '<div class="large"><table>' : '<p class="doux">Aucun membre de ce nom.</p>';
         foreach ($l as $t) { $k = pouvoir($moi, $t); $etat = $t['banni'] ? '<span class="perd">Banni</span>' : (peut_partager($t) ? '<span class="gagne">Peut partager</span>' : 'Ne partage pas');
@@ -241,7 +244,7 @@ try {
             . (!$t['banni'] ? '<p><a href="' . lien('pilote', ['id' => $id]) . '">Ses statistiques</a></p>' : '');
         if (!$k) $c .= '<p class="note">' . ($id === (int) $moi['id'] ? 'C\'est vous. Votre compte se règle dans <a href="' . lien('compte') . '">votre page</a>.' : ($id === fondateur() ? 'C\'est le premier administrateur du site : personne d\'autre ne peut changer son compte.' : 'Seul un administrateur peut changer ce compte.')) . '</p>';
         else {
-            $c .= '<h2>Partage de spéciales et de rallyes</h2>' . (equipe($t) ? '<p>Toujours permis à l\'équipe du site.</p>' : '<p>' . ($t['partage'] ? 'Autorisé. ' : 'Pas autorisé. ') . bouton('partage', $t['partage'] ? 'Retirer ce droit' : 'Autoriser', $v + ['oui' => $t['partage'] ? '' : 1], $t['partage'] ? '' : 'bouton') . '</p>');
+            $c .= '<h2>Partage de rallyes et de voitures</h2>' . (equipe($t) ? '<p>Toujours permis à l\'équipe du site.</p>' : '<p>' . ($t['partage'] ? 'Autorisé. ' : 'Pas autorisé. ') . bouton('partage', $t['partage'] ? 'Retirer ce droit' : 'Autoriser', $v + ['oui' => $t['partage'] ? '' : 1], $t['partage'] ? '' : 'bouton') . '</p>');
             if ($k === 2 && !$t['banni'] && $t['steam']) { $c .= '<h2>Rôle</h2><form method="post" action="index.php" class="roles"><input type="hidden" name="garde" value="' . h($_SESSION['garde']) . '"><input type="hidden" name="faire" value="role"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="vers" value="' . h($v['vers']) . '">'; $est = $t['admin'] ? 'admin' : ($t['modo'] ? 'modo' : 'membre');
                 foreach (['membre' => ['Simple membre', 'Télécharge, roule, et partage si vous l\'autorisez.'], 'modo' => ['Modérateur', 'Autorise le partage, bannit les membres, retire des temps et des rallyes.'], 'admin' => ['Administrateur', 'Comme vous : il change aussi les rôles, remet à zéro et supprime des comptes.']] as $x => [$nom, $quoi]) $c .= '<label class="coche"><input type="radio" name="role" value="' . $x . '"' . ($x === $est ? ' checked' : '') . '> <b>' . $nom . '</b><small>' . h($quoi) . '</small></label>';
                 $c .= '<button>Changer son rôle</button></form>'; }
@@ -249,14 +252,19 @@ try {
         }
         if ($r) { $c .= '<h2>Ses rallyes en ligne</h2><table>'; foreach ($r as $x) $c .= '<tr><td>' . h($x['nom']) . '<small>Version ' . (int) $x['version'] . ', ' . jour($x['maj']) . ', ' . octets((int) $x['octets']) . '</small></td><td class="fin">' . bouton('rallye', 'Retirer du site', ['id' => $x['id'], 'vers' => $v['vers']]) . '</td></tr>'; $c .= '</table>'; }
         if ($k === 2) $c .= '<h2>Sans retour possible</h2><details><summary>Remettre ses statistiques à zéro</summary><p>Efface du site ses ' . $n . ' temps, dans tous les classements. Son compte et ses rallyes restent. Les temps gardés sur son PC ne bougent pas.</p>' . case_pseudo($t, 'zero', 'Remettre à zéro') . '</details>'
-            . '<details><summary>Supprimer son compte</summary><p>Efface son compte, ses temps et ses rallyes. Avec l\'invitation, il pourra se réinscrire : pour l\'en empêcher, bannissez-le sans supprimer son compte.</p>' . case_pseudo($t, 'supprimer', 'Supprimer définitivement') . '</details>';
+            . '<details><summary>Supprimer son compte</summary><p>Efface son compte, ses temps, ses rallyes et ses zips de voitures. Avec l\'invitation, il pourra se réinscrire : pour l\'en empêcher, bannissez-le sans supprimer son compte.</p>' . case_pseudo($t, 'supprimer', 'Supprimer définitivement') . '</details>';
         page($t['pseudo'], $c, $moi);
     }
+    if ($p === 'voitures') vo_liste_page($moi);
+    if ($p === 'auto') vo_page((int) ($_GET['id'] ?? 0), $moi);
+    if ($p === 'autozip') vo_telecharger((int) ($_GET['id'] ?? 0));
+    if ($p === 'autophoto') vo_photo((int) ($_GET['id'] ?? 0));
+    if ($p === 'partager') { if (!$moi) aller(lien('entrer')); vo_partager_page($moi); }
     if ($p === 'championnats') ch_liste_page($moi);
     if ($p === 'championnat') ch_page((int) ($_GET['id'] ?? 0), $moi);
     if ($p === 'chgerer') { if (!$moi) aller(lien('entrer')); ch_gerer_page((int) ($_GET['id'] ?? 0), $moi); }
     if ($p === 'compte' && $moi) {
-        $c = '<h1>' . h($moi['pseudo']) . '</h1><p><a href="' . lien('pilote', ['id' => $moi['id']]) . '">Mes statistiques</a></p><p class="doux">' . role($moi) . '. ' . (peut_partager($moi) ? 'Vous pouvez partager des spéciales et des rallyes.' : 'Vous ne pouvez pas encore partager de spéciales : demandez-le à un administrateur ou à un modérateur.') . '</p>'; $mon = (int) $moi['id'];
+        $c = '<h1>' . h($moi['pseudo']) . '</h1><p><a href="' . lien('pilote', ['id' => $moi['id']]) . '">Mes statistiques</a></p><p class="doux">' . role($moi) . '. ' . (peut_partager($moi) ? 'Vous pouvez partager des rallyes et des voitures.' : 'Vous ne pouvez pas encore partager : demandez-le à un administrateur ou à un modérateur.') . '</p>'; $mon = (int) $moi['id'];
         $j = tous('SELECT * FROM jetons WHERE compte = ? ORDER BY vu DESC', [$mon]); $c .= '<h2>PC reliés</h2>' . ($j ? '<table>' : '<p class="doux">Aucun. Dans le launcher, onglet « En ligne » : « Se connecter avec Steam ».</p>');
         foreach ($j as $t) $c .= '<tr><td>' . h($t['nom']) . '<small>Vu le ' . jour($t['vu']) . '</small></td><td class="fin">' . bouton('couper', 'Couper', ['id' => $t['id']]) . '</td></tr>'; $c .= $j ? '</table>' : '';
         $r = tous('SELECT * FROM rallyes WHERE compte = ? AND fichier <> \'\' ORDER BY maj DESC', [$mon]); $c .= '<h2>Mes rallyes en ligne</h2>' . ($r ? '<table>' : '<p class="doux">Aucun.</p>'); foreach ($r as $t) $c .= '<tr><td>' . h($t['nom']) . '<small>Version ' . (int) $t['version'] . ', ' . jour($t['maj']) . '</small></td><td class="fin">' . bouton('rallye', 'Retirer du site', ['id' => $t['id']]) . '</td></tr>'; $c .= $r ? '</table>' : '';
