@@ -27,3 +27,4 @@ fieldset { border: 0; padding: 0; margin: 14px 0; } legend { color: var(--doux);
 .bouton.discret { background: var(--bloc); border-color: var(--ligne); color: var(--texte); font-weight: 400; }
 .adresse { background: var(--creux); border: 1px solid var(--ligne); border-radius: 6px; padding: 10px 14px; overflow-wrap: anywhere; user-select: all; }
 small.perd, article .ms small.perd { color: #ee6352; }
+.trace.sans { color: var(--doux); } .plan:empty, .plan:empty + .legende { display: none; }

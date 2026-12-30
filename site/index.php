@@ -18,7 +18,8 @@ function bouton(string $faire, string $texte, array $champs = [], string $classe
 }
 function trace(array $pts, int $w, int $h, bool $grand = false, array $secteurs = []): string
 {
-    if (count($pts) < 2) return '';
+    // une spéciale du jeu n'a pas de tracé : un drapeau garde sa place dans les listes
+    if (count($pts) < 2) return $grand ? '' : '<svg class="trace sans" viewBox="0 0 60 46" aria-hidden="true"><path d="M21 38V8M21 10h19l-5 6.500 5 6.500H21" stroke-width="2.5"/></svg>';
     $xs = array_column($pts, 0); $ys = array_column($pts, 1); $x0 = min($xs); $y0 = min($ys); $dx = max(1, max($xs) - $x0); $dy = max(1, max($ys) - $y0); $k = min(($w - 16) / $dx, ($h - 16) / $dy);
     $q = array_map(fn($p) => [round(($p[0] - $x0) * $k + ($w - $k * $dx) / 2, 1), round(($p[1] - $y0) * $k + ($h - $k * $dy) / 2, 1)], $pts);
     $s = '<svg class="trace" viewBox="0 0 ' . $w . ' ' . $h . '" aria-hidden="true"><path d="M' . implode('L', array_map(fn($p) => "$p[0] $p[1]", $q)) . '" stroke-width="' . ($grand ? 4 : 2.5) . '"/>';
