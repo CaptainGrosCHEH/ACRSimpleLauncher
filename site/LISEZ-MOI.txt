@@ -23,7 +23,7 @@ jamais le mot de passe. Un compte d'avant, avec mot de passe, se reprend une foi
 entrez avec Steam, puis votre pseudo, « J'avais un compte avec mot de passe ».
 
 LA PLACE
-Une spéciale prête à rouler pèse environ 60 Mo. Le launcher l'envoie par morceaux :
+Une spéciale prête à rouler pèse environ 100 Mo pour 10 km. Le launcher l'envoie par morceaux :
 la limite d'envoi de l'hébergeur ne compte pas. Dans config.php, 'taille_max' est le
 rallye le plus gros accepté et 'place_max' la place pour tous, en Mo. Réglez-la
 d'après l'espace de votre hébergement. Si ces lignes manquent dans votre config.php,

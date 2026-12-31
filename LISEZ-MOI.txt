@@ -1,4 +1,4 @@
-﻿ACR SIMPLE LAUNCHER 0.21
+﻿ACR SIMPLE LAUNCHER 0.22
 Un launcher non officiel pour Assetto Corsa Rally : lancer une spéciale avec sa
 voiture, garder ses chronos, importer et exporter des mods, partager le tout avec
 ses copains sur votre propre site.
@@ -62,7 +62,7 @@ Partent ensuite tout seuls : les temps classés des spéciales lancées d'ici, a
 la voiture, la météo, la date et la forme de la route. Une case les arrête.
 
 PARTAGER, METTRE À JOUR
-« Partager » envoie vos spéciales sur le site, prêtes à rouler (environ 60 Mo chacune).
+« Partager » envoie vos spéciales sur le site, prêtes à rouler (environ 100 Mo pour 10 km).
 Cochez celles à envoyer : une seule, plusieurs ou toutes. Les autres restent chez vous,
 et votre choix est retenu pour les mises à jour. Vous seul pouvez ensuite les modifier :
 changez-les dans le générateur, installez-les dans le jeu, puis « Envoyer la mise à jour ».
@@ -87,12 +87,14 @@ besoin du générateur. La première fois, il propose de préparer le PC. Il té
 installe les outils gratuits d'ACR Map Generator, sans que vous ayez à l'ouvrir, puis
 ouvre le jeu et le referme tout seul pour le lire. Il faut environ 10 Go libres sur le
 disque du jeu. Après une mise à jour du jeu, il peut demander de recommencer.
+Depuis la 0.22, il faut les outils 0.15.1 : le launcher les met à jour. Si vous avez ACR
+Simple Special Generator, mettez-le à jour lui, depuis son accueil : il s'en charge.
 
 EXPORTER, IMPORTER
 Dans « Spéciales et mods », « Exporter » à côté d'une spéciale, ou « Tout exporter »
 pour un rallye. Le zip va sur le bureau.
 - Prêt à rouler : votre copain dépose le zip au même endroit de son launcher, attend
-  quelques minutes, et roule. Environ 60 Mo par spéciale.
+  quelques minutes, et roule. Environ 100 Mo pour 10 km.
 - Tracé seul : petit fichier, à refabriquer dans le générateur.
 Aucun fichier du jeu ne part dans le zip : le mod se refait avec le jeu de celui qui le
 reçoit. Fermez le jeu et le générateur avant. Gardez les crédits si vous le publiez.

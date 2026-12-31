@@ -299,7 +299,7 @@ namespace AcrLauncher
                 var region = S(spec["Weather"]) ?? "Wales";
                 sortie.Add(new JsonObject
                 {
-                    ["id"] = id, ["nom"] = S(ir?["name"]) ?? id, ["rallye"] = S(spec["Location"]?["Name"]) ?? "", ["variantes"] = va,
+                    ["id"] = id, ["nom"] = S(ir?["name"]) ?? id, ["rallye"] = S(spec["Location"]?["PlateName"]) ?? S(spec["Location"]?["Name"]) ?? "", ["variantes"] = va,
                     ["neige"] = region != "Greece", ["trace"] = ir?["trace"]?.DeepClone(), ["ir"] = ird, ["projet"] = projet, ["sol"] = Sol(ir), ["refaire"] = depuis > 0 && (!File.Exists(fiche) || File.GetLastWriteTimeUtc(fiche).Ticks < depuis), ["version"] = S(ir?["version"]), ["difficulte"] = ir?["difficulty"]?["level"]?.DeepClone()
                 });
             }
@@ -856,7 +856,7 @@ namespace AcrLauncher
                 var spec = LireJson(f); if (spec == null) return; vus.Add(id); var ird = S(spec["IrDir"]); var ir = (ird == null ? null : Ir(ird)) ?? souvenirs[S(spec["Id"]) ?? id] as JsonObject; var projet = ird == null ? null : Projet(ird);
                 l.Add(new JsonObject
                 {
-                    ["id"] = id, ["nom"] = S(ir?["name"]) ?? S(spec["Id"]) ?? id, ["rallye"] = S(spec["Location"]?["Name"]) ?? "", ["km"] = Nb((spec["Variants"] as JsonArray)?.FirstOrDefault()?["Length"], 0), ["trace"] = ir?["trace"]?.DeepClone(),
+                    ["id"] = id, ["nom"] = S(ir?["name"]) ?? S(spec["Id"]) ?? id, ["rallye"] = S(spec["Location"]?["PlateName"]) ?? S(spec["Location"]?["Name"]) ?? "", ["km"] = Nb((spec["Variants"] as JsonArray)?.FirstOrDefault()?["Length"], 0), ["trace"] = ir?["trace"]?.DeepClone(),
                     ["actif"] = !rangee && ids.Contains(id) && File.Exists(Conteneur(mods, id)), ["octets"] = Directory.GetFiles(boites, $"{Prefixe}_s_{id}_P.*").Sum(x => new FileInfo(x).Length), ["perdue"] = PerduE(ird), ["projet"] = projet == null ? null : Path.GetFileName(projet), ["ss"] = ird == null ? null : Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(ird.TrimEnd('\\', '/'))))
                 });
             }
@@ -892,13 +892,14 @@ namespace AcrLauncher
         }
         List<string> Installables() => Directory.Exists(Specs()) ? Directory.GetFiles(Specs(), "*.json").Where(f => File.Exists(Conteneur(Dist(), Path.GetFileNameWithoutExtension(f).ToLowerInvariant()))).OrderBy(f => f).ToList() : new List<string>();
         /// Refait la liste du jeu avec ces spéciales, par-dessus celles des autres mods : le script du générateur s'en charge
-        void PoserDansLeJeu(List<string> specs)
+        void PoserDansLeJeu(List<string> specs) => Seul(() => { PoserDansLeJeu_(specs); return 0; });
+        void PoserDansLeJeu_(List<string> specs)
         {
             string jeu = Jeu(), w = Travail(), appli = Appli() ?? throw new Refus("ACR Map Generator est introuvable."), b = Path.Combine(appli, "_internal", "builder"); string Q(string s) => "'" + Regex.Replace(s, "['\u2018\u2019\u201a\u201b]", "$0$0") + "'";   // PowerShell ferme aussi une chaîne sur une apostrophe courbe
             
             var perdues = specs.Where(f => PerduE(S(LireJson(f)?["IrDir"]))).Select(f => Installees().FirstOrDefault(x => S(x["id"]) == Path.GetFileNameWithoutExtension(f).ToLowerInvariant())).Select(x => S(x?["nom"])).ToList();
             if (perdues.Count > 0) throw new Refus($"Les fichiers de {string.Join(", ", perdues)} ne sont plus dans le générateur : décochez-les aussi, ou réinstallez-les depuis le générateur.");
-            var milieu = Milieu(jeu, w, appli);
+            MettreOutils(); var milieu = Milieu(jeu, w, appli);
             if (specs.Count > 0 && !milieu.ContainsKey("ACR_USMAP") && Description(jeu, w, appli).Outil) throw new Refus("Le jeu a changé depuis la dernière fois. Dans Réglages, cliquez sur « Préparer ce PC », puis recommencez. Rien n'a été changé ici.");
             if (Commande(new[] { "-Command", $"& {Q(Path.Combine(b, "scripts", "install-ir-stages.ps1"))} -Prefix {Q(Prefixe)} {(specs.Count > 0 ? "-Stages " + string.Join(", ", specs.Select(Q)) : "-Uninstall")}; exit $LASTEXITCODE" }, milieu, b, new StringBuilder()) != 0) throw new Refus("Le jeu n'a pas pu être mis à jour. Le journal, dans Réglages, en donne la raison.");
         }
@@ -1217,7 +1218,12 @@ namespace AcrLauncher
         }
         static IEnumerable<FileInfo> SousFichiers(DirectoryInfo d) => d.EnumerateFileSystemInfos().Where(x => !Lien_(x)).SelectMany(x => x is DirectoryInfo s ? SousFichiers(s) : new[] { (FileInfo)x });
         static bool Garde(FileInfo f) => !Interdites.Contains(f.Extension) && !f.Name.Contains(".bak") && !f.Name.EndsWith(".part") && !f.Name.EndsWith(".tmp") && !Regex.IsMatch(f.Name, @"\.pacenotes\..+\.json$");
-        JsonObject TailleExport(JsonNode d) => new JsonObject { ["octets"] = AExporter(d).Sum(x => SousFichiers(new DirectoryInfo(S(LireJson(FicheDe(S(x["id"])))["IrDir"]))).Sum(f => f.Length)) };
+        /// Ce qui part d'une spéciale fabriquée. La photo aérienne du sol, la moitié du poids, ne sert que sans les textures du jeu
+        static IEnumerable<FileInfo> AEnvoyer(DirectoryInfo ird, JsonNode spec) => SousFichiers(ird).Where(x =>
+        {
+            var r = Path.GetRelativePath(ird.FullName, x.FullName).Replace('\\', '/'); return !Interdites.Contains(x.Extension) && r != "roadside.geojson" && !(spec["NativeGround"] is JsonObject && r.StartsWith("render/ground_bake/"));
+        });
+        JsonObject TailleExport(JsonNode d) => new JsonObject { ["octets"] = AExporter(d).Select(x => LireJson(FicheDe(S(x["id"])))).Sum(x => AEnvoyer(new DirectoryInfo(S(x["IrDir"])), x).Sum(f => f.Length)) };
         string SurLeBureau(string nom)
         {
             var b = _test != null ? _test : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory); if (string.IsNullOrEmpty(b) || !Directory.Exists(b)) b = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -1253,7 +1259,7 @@ namespace AcrLauncher
         {
             var projet = new DirectoryInfo(Path.Combine(Projets(), cle)); if (!File.Exists(Path.Combine(projet.FullName, cle + ".acrmg"))) throw new Refus("Le rallye de cette spéciale n'est plus sur ce PC.");
             using var a = ZipFile.Open(f, ZipArchiveMode.Create); var fiches = new JsonArray();
-            void Mettre(string de, string nom) => a.CreateEntryFromFile(de, nom, CompressionLevel.Fastest);
+            void Mettre(string de, string nom) => a.CreateEntryFromFile(de, nom, CompressionLevel.Optimal);
             void Ecrit(string nom, string texte) { using var s = new StreamWriter(a.CreateEntry(nom, CompressionLevel.Fastest).Open(), new UTF8Encoding(false)); s.Write(texte); }
             foreach (var x in projet.EnumerateFiles().Where(x => !Lien_(x) && Garde(x) && !x.Name.StartsWith(".") && x.Name != Fiche && !Regex.IsMatch(x.Name, @"\.(kml|kmz|gpx|geojson)$", RegexOptions.IgnoreCase))) Mettre(x.FullName, $"{cle}/{x.Name}");
             foreach (var s in l)
@@ -1261,9 +1267,9 @@ namespace AcrLauncher
                 string id = S(s["id"]), ss = S(s["ss"]); _etape = $"Export : {S(s["nom"])}…";
                 var spec = (JsonObject)LireJson(FicheDe(id)); var ird = new DirectoryInfo(S(spec["IrDir"])); string ir = ird.Name, chez = $"{cle}/{ss}/stage_ir/{ir}"; if (!File.Exists(Path.Combine(ird.FullName, "stage.json"))) throw new Refus($"« {S(s["nom"])} » n'est plus fabriquée sur ce PC : réinstallez-la depuis le générateur.");
                 MettreTrace(a, projet, cle, ss);
-                foreach (var x in SousFichiers(ird)) if (!Interdites.Contains(x.Extension)) Mettre(x.FullName, $"{chez}/{Path.GetRelativePath(ird.FullName, x.FullName).Replace('\\', '/')}");
+                foreach (var x in AEnvoyer(ird, spec)) Mettre(x.FullName, $"{chez}/{Path.GetRelativePath(ird.FullName, x.FullName).Replace('\\', '/')}");
                 // la fiche nomme des images par leur chemin sur ce PC : elles partent avec la spéciale
-                int n = 0; var fiche = (JsonObject)spec.DeepClone(); fiche.Remove("IrDir");
+                int n = 0; var fiche = (JsonObject)spec.DeepClone(); fiche.Remove("IrDir"); if (fiche["Location"] is JsonObject lo && S(lo["PlateName"]) is string vrai) { lo["Name"] = vrai; lo.Remove("PlateName"); }   // « (dev) » ne vaut que sur ce PC
                 void Images(JsonObject o)
                 {
                     foreach (var (k, v) in o.ToList())
@@ -1280,7 +1286,7 @@ namespace AcrLauncher
                 var credits = new[] { Path.Combine(Path.GetDirectoryName(FicheDe(id)) == Specs() ? Dist() : Path.Combine(RangeesS(), id), $"{Prefixe}_s_{id}_P.CREDITS.md"), Path.Combine(ird.FullName, "CREDITS.md") }.FirstOrDefault(File.Exists);
                 fiches.Add(new JsonObject { ["dossier"] = ss, ["ir"] = ir, ["nom"] = S(s["nom"]), ["spec"] = fiche, ["credits"] = credits == null ? "" : File.ReadAllText(credits) });
             }
-            Ecrit($"{cle}/{Fiche}", new JsonObject { ["genre"] = FicheGenre, ["version"] = 1, ["credit"] = "Made with ACR Map Generator, https://github.com/icq4ever/ACRMapGenerator", ["speciales"] = fiches }.ToJsonString());
+            Ecrit($"{cle}/{Fiche}", new JsonObject { ["genre"] = FicheGenre, ["version"] = 1, ["credit"] = "Made with ACR Map Generator, https://github.com/icq4ever/ACRMapGenerator", ["outils"] = OutilsIci()?.ToString(), ["speciales"] = fiches }.ToJsonString());
             Ecrit($"{cle}/LISEZ-MOI.txt", $"{string.Join(", ", l.Select(x => S(x["nom"])))}\r\n\r\nPour rouler : dans ACR Simple Launcher (https://github.com/{Depot}), onglet « Spéciales et mods »,\r\ndéposez ce zip sans le décompresser. Jeu hors ligne uniquement.\r\n\r\nMade with ACR Map Generator, https://github.com/icq4ever/ACRMapGenerator\r\nLes crédits des données sont dans le fichier CREDITS.md de chaque spéciale : gardez-le si vous la partagez.\r\n");
         }
         /// Un zip de rallye : ce qu'il contient, avant d'y toucher
@@ -1293,7 +1299,7 @@ namespace AcrLauncher
             if (e != null)
             {
                 if (e.Length > 5000000) throw new Refus("Zip refusé : sa fiche est illisible."); try { using var r = new StreamReader(e.Open(), Encoding.UTF8); fiche = JsonNode.Parse(r.ReadToEnd()) as JsonObject; } catch (JsonException) { }
-                if (fiche == null || S(fiche["genre"]) != FicheGenre || !(fiche["speciales"] is JsonArray)) throw new Refus("Zip refusé : sa fiche est illisible."); if (Nb(fiche["version"], 0) > 1) throw new Refus("Ce zip vient d'une version plus récente du launcher : mettez le vôtre à jour.");
+                if (fiche == null || S(fiche["genre"]) != FicheGenre || !(fiche["speciales"] is JsonArray)) throw new Refus("Zip refusé : sa fiche est illisible."); if (Nb(fiche["version"], 0) > 1 || V(S(fiche["outils"])) > V(OutilsVersion) && !(OutilsIci() is System.Version ici && ici >= V(S(fiche["outils"])))) throw new Refus("Ce zip vient d'une version plus récente du launcher : mettez le vôtre à jour.");
             }
             return (cle, fiche, noms.Select(n => n.Split('/')).Where(p => p.Length > 2 && !p[1].StartsWith("_")).Select(p => p[1]).Distinct().ToList());
         }
@@ -1301,23 +1307,49 @@ namespace AcrLauncher
         // Le mod d'une spéciale se refait avec le jeu de chacun. Il faut pour cela les outils d'ACR Map Generator (l'installeur officiel les
         // apporte), la description du jeu et quelques fichiers qu'ils en extraient. Le générateur, lui, n'est jamais ouvert.
         class APreparer : Refus { public APreparer(string m) : base(m) { } }
-        const string OutilsVersion = "0.13.0"; static readonly string OutilsNom = $"ACRMapGenerator-{OutilsVersion}-windows-x64-setup.exe";
+        const string OutilsVersion = "0.15.1", OutilsSomme = "bae956d301142437c9388c97c44c329b37cfda683ee5fc33c4fcb81745011fad"; static readonly string OutilsNom = $"ACRMapGenerator-{OutilsVersion}-windows-x64-setup.exe";
+        /// La version des outils de ce PC ; null quand ils ne la disent pas
+        System.Version OutilsIci()
+        {
+            var a = Appli(); if (a == null) return null; var d = Directory.GetDirectories(Path.Combine(a, "_internal"), "acr_map_generator-*.dist-info").Select(x => Regex.Match(Path.GetFileName(x), @"^acr_map_generator-(\d+\.\d+\.\d+)")).FirstOrDefault(m => m.Success);
+            return d == null ? null : V(d.Groups[1].Value);
+        }
+        bool OutilsVieux() { var v = OutilsIci(); return v != null && v < V(OutilsVersion); }
+        /// Le mode simple de notre éditeur est posé sur ces outils : les remplacer d'ici l'effacerait, il se met à jour lui-même
+        void OutilsAMoi()
+        {
+            if (OutilsVieux() && File.Exists(Path.Combine(Appli(), "_internal", "acr_map_generator", "gui", "web", "rapide.js"))) throw new Refus($"Il faut d'abord mettre à jour l'éditeur : ouvrez ACR Simple Special Generator, cliquez sur « Mettre à jour », puis recommencez. Il installera ACR Map Generator {OutilsVersion}.");
+        }
+        void MettreOutils() => PoserOutils(Path.Combine(Appli(), "_internal", "prebuilt"), Path.Combine(Travail(), "bin"));
+        int _tenu; FileStream _verrouInstall;
+        /// Une seule installation à la fois sur ce PC : le même verrou qu'ACR Map Generator et ACRMG Hub
+        T Seul<T>(Func<T> faire)
+        {
+            if (_tenu++ == 0)
+                try
+                {
+                    var f = Path.Combine(Travail(), "acr", "install", "running.lock"); Directory.CreateDirectory(Path.GetDirectoryName(f)); _verrouInstall = new FileStream(f, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+                    if (OperatingSystem.IsWindows()) _verrouInstall.Lock(0, 1);
+                }
+                catch (IOException) { _tenu = 0; _verrouInstall?.Dispose(); _verrouInstall = null; throw new Refus("ACR Map Generator ou ACRMG Hub installe une spéciale : attendez qu'il ait fini, puis recommencez."); }
+            try { return faire(); } finally { if (--_tenu == 0) { _verrouInstall?.Dispose(); _verrouInstall = null; } }
+        }
         static string Extrait(string w) => Path.Combine(w, "acr", "legacy-vanilla", "acr", "Content", "Environments", "WalesS4HafrenSouth", "DataAssets", "DA_WalesS4HafrenSouthBakedData.uasset");
         /// Vite fait : les fichiers sont-ils là ? Qu'ils aillent avec la version du jeu se vérifie au moment de s'en servir
         bool PcPret() { var w = Travail(); return Appli() != null && w != null && File.Exists(Path.Combine(w, "bin", "bin", "retoc.exe")) && File.Exists(Extrait(w)); }
         void PretAFabriquer()
         {
             PasLance(); GenerateurFerme(); var jeu = Jeu() ?? throw new Refus("Assetto Corsa Rally est introuvable : indiquez son dossier dans les Réglages.");
-            if (!PcPret()) throw new APreparer("Ce PC doit d'abord être préparé, une seule fois."); var (f, outil) = Description(jeu, Travail(), Appli()); if (f == null && outil) throw new APreparer("Le jeu a changé depuis la dernière fois : ce PC doit être préparé à nouveau.");
+            OutilsAMoi(); if (OutilsVieux()) throw new APreparer($"Les outils d'ACR Map Generator de ce PC ({OutilsIci()}) sont trop anciens pour cette spéciale : il faut la {OutilsVersion}."); if (!PcPret()) throw new APreparer("Ce PC doit d'abord être préparé, une seule fois."); var (f, outil) = Description(jeu, Travail(), Appli()); if (f == null && outil) throw new APreparer("Le jeu a changé depuis la dernière fois : ce PC doit être préparé à nouveau.");
         }
         void Preparer(JsonNode d)
         {
-            PasLance(); GenerateurFerme(); string jeu = Jeu() ?? throw new Refus("Assetto Corsa Rally est introuvable : indiquez son dossier dans les Réglages."); if (Appli() == null && d["accord"]?.GetValue<bool>() != true) throw new Refus("Acceptez d'abord les conditions d'ACR Map Generator.");
+            PasLance(); GenerateurFerme(); string jeu = Jeu() ?? throw new Refus("Assetto Corsa Rally est introuvable : indiquez son dossier dans les Réglages."); OutilsAMoi(); if ((Appli() == null || OutilsVieux()) && d["accord"]?.GetValue<bool>() != true) throw new Refus("Acceptez d'abord les conditions d'ACR Map Generator.");
             var disque = Path.GetPathRoot(Path.GetFullPath(jeu)); var w = Travail(); var suite = d["suite"] as JsonObject; suite = suite?.DeepClone() as JsonObject;
             try { if (w == null && new DriveInfo(disque).AvailableFreeSpace < 10L << 30) throw new Refus($"Il faut au moins 10 Go libres sur le disque du jeu ({disque})."); } catch (Exception e) when (e is ArgumentException || e is IOException) { }
             Tache("Préparation de ce PC…", () =>
             {
-                if (Appli() == null) InstallerOutils(); var appli = Appli() ?? throw new Refus("Les outils d'ACR Map Generator ne se sont pas installés. Le journal, dans Réglages, en donne la raison."); var b = Path.Combine(appli, "_internal", "builder");
+                if (Appli() == null || OutilsVieux()) InstallerOutils(); var appli = OutilsVieux() ? null : Appli(); if (appli == null) throw new Refus("Les outils d'ACR Map Generator ne se sont pas installés. Le journal, dans Réglages, en donne la raison."); var b = Path.Combine(appli, "_internal", "builder");
                 if (w == null)
                 {
                     w = Path.Combine(_test != null ? Path.GetDirectoryName(Path.GetFullPath(jeu)) : disque, "ACRMG-builder"); try { Directory.CreateDirectory(w); } catch (UnauthorizedAccessException) { throw new Refus($"Windows ne laisse pas créer {w} : créez ce dossier vous-même, puis recommencez."); }
@@ -1351,17 +1383,16 @@ namespace AcrLauncher
         static readonly HttpClient Gros_ = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         void InstallerOutils()
         {
-            _etape = "Préparation : téléchargement des outils d'ACR Map Generator…"; string somme = null, adresse = _test != null ? "http://127.0.0.1:8095/outils.exe" : $"https://github.com/icq4ever/ACRMapGenerator/releases/download/v{OutilsVersion}/{OutilsNom}"; var f = F("outils-setup.exe"); File.Delete(f);
+            _etape = "Préparation : téléchargement des outils d'ACR Map Generator…"; string somme = _test != null ? null : "sha256:" + OutilsSomme, adresse = _test != null ? "http://127.0.0.1:8095/outils.exe" : $"https://github.com/icq4ever/ACRMapGenerator/releases/download/v{OutilsVersion}/{OutilsNom}"; var f = F("outils-setup.exe"); File.Delete(f);
             try
             {
-                if (_test == null) try { var q = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/icq4ever/ACRMapGenerator/releases/tags/v{OutilsVersion}"); q.Headers.Add("User-Agent", "ACR-Simple-Launcher"); using var c = new CancellationTokenSource(20000); using var r = Gros_.Send(q, c.Token); if (r.IsSuccessStatusCode) { using var s = r.Content.ReadAsStream(); somme = S((JsonNode.Parse(s)["assets"] as JsonArray)?.FirstOrDefault(x => S(x["name"]) == OutilsNom)?["digest"]); } } catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException || e is JsonException || e is IOException) { }
                 using (var r = Gros_.Send(new HttpRequestMessage(HttpMethod.Get, adresse), HttpCompletionOption.ResponseHeadersRead))
                 {
                     if (!r.IsSuccessStatusCode) throw new Refus($"GitHub ne donne pas les outils (réponse {(int)r.StatusCode}) : réessayez plus tard."); long total = r.Content.Headers.ContentLength ?? 0, t = 0; using var s = r.Content.ReadAsStream(); using var o = File.Create(f); var b = new byte[1 << 17]; int k, avant = -1;
                     while ((k = s.Read(b, 0, b.Length)) > 0) { o.Write(b, 0, k); t += k; if (t > 4L << 30) throw new Refus("Ce fichier est anormalement gros : refusé."); int p = total > 0 ? (int)(100 * t / total) : 0; if (p != avant) { avant = p; _etape = $"Préparation : téléchargement des outils d'ACR Map Generator, {p} % de {Gros(total)}…"; } }
                     if (total > 0 && t != total) throw new Refus("La connexion a été coupée : recommencez.");
                 }
-                if (somme != null && somme.StartsWith("sha256:")) { using var s = File.OpenRead(f); using var h = SHA256.Create(); if (!somme.Substring(7).Equals(Convert.ToHexString(h.ComputeHash(s)), StringComparison.OrdinalIgnoreCase)) throw new Refus("Le fichier reçu n'est pas celui que GitHub annonce : refusé."); }
+                if (somme != null && somme.StartsWith("sha256:")) { using var s = File.OpenRead(f); using var h = SHA256.Create(); if (!somme.Substring(7).Equals(Convert.ToHexString(h.ComputeHash(s)), StringComparison.OrdinalIgnoreCase)) throw new Refus("Le fichier reçu n'est pas celui d'ACR Map Generator : refusé."); }
                 _etape = "Préparation : installation des outils…"; if (_test != null) File.SetUnixFileMode(f, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); if (Lancer(f, new[] { "/S" }, new Dictionary<string, string>(), _donnees, new StringBuilder()) != 0) throw new Refus("Les outils ne se sont pas installés. Votre antivirus les a peut-être bloqués.");
             }
             catch (Exception e) when (e is HttpRequestException || e is IOException) { Note(e.Message); throw new Refus("La connexion a été coupée : recommencez."); }
@@ -1378,7 +1409,7 @@ namespace AcrLauncher
                 if (n is JsonObject x) { var r = new JsonObject(); foreach (var (k, v) in x) { if (!Regex.IsMatch(k, @"^/?[A-Za-z][A-Za-z0-9_/]{0,200}\z")) throw non; r[k] = Voir(k, v); } return r; }
                 if (n is JsonArray y) return new JsonArray(y.Select(v => Voir(cle, v)).ToArray());
                 if (!(n is JsonValue j) || !j.TryGetValue<string>(out var s)) return n?.DeepClone();
-                if (cle == "Name" || cle == "Description" || cle == "StageName") { s = Regex.Replace(s, @"[\x00-\x09\x0b-\x1f]", " ").TrimStart('-', ' '); return s.Length > 5000 ? s.Substring(0, 5000) : s; }
+                if (cle == "Name" || cle == "PlateName" || cle == "Description" || cle == "StageName") { s = Regex.Replace(s, @"[\x00-\x09\x0b-\x1f]", " ").TrimStart('-', ' '); return s.Length > 5000 ? s.Substring(0, 5000) : s; }
                 if (s.StartsWith("{ir}/"))
                 {
                     var r = s.Substring(5); var f = Path.Combine(ird, r.Replace('/', Path.DirectorySeparatorChar)); if (!NomSur(r) || !Regex.IsMatch(r, @"\.(png|jpe?g)\z", RegexOptions.IgnoreCase) || !la(r)) throw non; return f;
@@ -1412,11 +1443,12 @@ namespace AcrLauncher
             Tache("Import : rangement du rallye…", () => { try { _avis = InstallerRallye(f, cle, fiche); } finally { File.Delete(f); } });
         }
         /// Le rallye avec ceux du PC, puis chaque spéciale dans le jeu. Rend ce qu'il faut en dire
-        string InstallerRallye(string f, string cle, JsonObject fiche)
+        string InstallerRallye(string f, string cle, JsonObject fiche) => fiche == null ? InstallerRallye_(f, cle, fiche) : Seul(() => InstallerRallye_(f, cle, fiche));
+        string InstallerRallye_(string f, string cle, JsonObject fiche)
         {
             var fiches = LesFiches(fiche); _etape = "Import : rangement du rallye…"; RangerRallye(f, cle);
             if (fiche == null) return "Il n'y a que le tracé dans ce rallye : il est rangé avec les vôtres. Pour rouler dessus, ouvrez-le dans le générateur et cliquez sur « Installer dans le jeu ».";
-            string b = Path.Combine(Appli(), "_internal", "builder"), attente = Path.Combine(Travail(), "acr", "install", "pending"); foreach (var x in new[] { attente, Specs(), Dist(), Contenus() }) Directory.CreateDirectory(x); int n = 0;
+            string b = Path.Combine(Appli(), "_internal", "builder"), attente = Path.Combine(Travail(), "acr", "install", "pending"); foreach (var x in new[] { attente, Specs(), Dist(), Contenus() }) Directory.CreateDirectory(x); int n = 0; MettreOutils();
             foreach (var x in fiches)
             {
                 _etape = $"Import : préparation de « {S(x["nom"])} »{(fiches.Count > 1 ? $" ({n + 1} sur {fiches.Count})" : "")}. Quelques minutes…";
@@ -1442,7 +1474,7 @@ namespace AcrLauncher
             int id = (int)Nb(r["id"], 0); string cle = S(r["cle"]), f = F("reception.zip");
             try
             {
-                int v = Recevoir(id, cle, f); var (_, chez, fiche) = Verifier(f); if (chez != cle) throw new Refus("Ce zip n'est pas le rallye attendu."); if (fiche != null && !PcPret()) throw new Refus("Ce PC doit d'abord être préparé : recommencez.");
+                int v = Recevoir(id, cle, f); var (_, chez, fiche) = Verifier(f); if (chez != cle) throw new Refus("Ce zip n'est pas le rallye attendu."); if (fiche != null && (!PcPret() || OutilsVieux())) throw new Refus("Ce PC doit d'abord être préparé : recommencez.");
                 if (fiche == null)
                 {
                     // un tracé seul : le jeu garde l'ancienne route tant que le générateur ne l'a pas réinstallée. Retenir ce qu'on en sait
@@ -1653,7 +1685,7 @@ namespace AcrLauncher
                 return new JsonObject
                 {
                     ["jeu"] = jeu, ["ouvert"] = _jeuOuvert, ["faites"] = _faites, ["occupe"] = _occupe, ["etape"] = _etape, ["erreur"] = _erreur, ["avis"] = _avis, ["problemes"] = pb, ["direct"] = _direct, ["ecart"] = _ecart, ["version"] = _version, ["neuve"] = _neuve?.DeepClone(),
-                    ["session"] = _session?.DeepClone(), ["nouveau"] = n?.DeepClone(), ["chronos"] = _chronos.Count, ["pilote"] = Pilote(), ["generateur"] = Outil() != null, ["appli"] = appli != null, ["pret"] = PcPret(), ["enligne"] = EtatEnLigne()
+                    ["session"] = _session?.DeepClone(), ["nouveau"] = n?.DeepClone(), ["chronos"] = _chronos.Count, ["pilote"] = Pilote(), ["generateur"] = Outil() != null, ["appli"] = appli != null, ["outilsVieux"] = OutilsVieux(), ["pret"] = PcPret(), ["enligne"] = EtatEnLigne()
                 };
             }
         }

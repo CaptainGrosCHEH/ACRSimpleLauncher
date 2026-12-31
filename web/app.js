@@ -371,10 +371,10 @@ const etoiles = (n) => el("span", { className: "etoiles", "aria-label": `${Strin
 // ce PC n'a pas encore ce qu'il faut pour mettre une spéciale dans le jeu : on le prépare une fois, puis on reprend
 async function siPret(faire, suite) { try { return await faire(); } catch (e) { if (!e.preparer) throw e; preparer(suite, e.message); } }
 function preparer(suite = null, pourquoi = "") {
-  const d = $("prepa"), neuf = !v.etat.appli, oui = el("input", { type: "checkbox", onchange: () => (go.disabled = !oui.checked) });
+  const d = $("prepa"), vieux = v.etat.outilsVieux, neuf = !v.etat.appli || vieux, oui = el("input", { type: "checkbox", onchange: () => (go.disabled = !oui.checked) });
   const go = el("button", { className: "jaune", id: "preparer", disabled: neuf, onclick: () => { d.close(); oser(() => api("preparer", { accord: neuf ? oui.checked : false, suite })); } }, "Préparer ce PC");
   d.replaceChildren(el("h2", {}, "Préparer ce PC"), el("p", {}, pourquoi || "À faire une seule fois, pour mettre des spéciales dans le jeu."),
-    el("ul", {}, neuf && el("li", {}, "Le launcher télécharge et installe les outils gratuits d'ACR Map Generator. Vous n'aurez pas à l'ouvrir."), el("li", {}, "Le jeu s'ouvre puis se ferme tout seul : n'y touchez pas. Steam doit être ouvert."), el("li", {}, "Quelques fichiers sont préparés sur le disque du jeu. Il faut environ 10 Go libres et plusieurs minutes.")),
+    el("ul", {}, neuf && el("li", {}, `Le launcher télécharge (137 Mo) et installe les outils gratuits d'ACR Map Generator. Vous n'aurez pas à l'ouvrir.${vieux ? " Vos spéciales, vos chronos et vos réglages ne bougent pas." : ""}`), el("li", {}, "Le jeu s'ouvre puis se ferme tout seul : n'y touchez pas. Steam doit être ouvert."), el("li", {}, "Quelques fichiers sont préparés sur le disque du jeu. Il faut environ 10 Go libres et plusieurs minutes.")),
     neuf && el("p", { className: "petit" }, el("button", { className: "lien", onclick: () => api("projet", { quoi: "conditions" }) }, "Lire les conditions d'ACR Map Generator")), neuf && el("label", { className: "coche" }, oui, "J'accepte ces conditions"),
     el("div", { className: "barre", style: "margin-top:18px" }, go, el("button", { onclick: () => d.close() }, "Plus tard")));
   d.showModal();
